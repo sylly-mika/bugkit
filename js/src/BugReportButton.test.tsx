@@ -1195,7 +1195,12 @@ describe("BugReportButton", () => {
       );
 
       fireEvent.click(screen.getByRole("button", { name: item === null ? defaultLabels.buttonLabel : launcherName }));
-      if (item !== null) fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+      if (item !== null) {
+        const option = await screen.findByRole("menuitem", { name: item });
+        await act(async () => {
+          fireEvent.click(option);
+        });
+      }
 
       expect(getDisplayMedia).toHaveBeenCalledTimes(1);
       expect(getDisplayMedia).toHaveBeenCalledWith(
@@ -1204,7 +1209,9 @@ describe("BugReportButton", () => {
           video: expect.objectContaining({ displaySurface: "browser" }),
         }),
       );
-      if (item === defaultLabels.screenshotInThreeSeconds) await act(() => vi.advanceTimersByTimeAsync(4000));
+      if (item === defaultLabels.screenshotInThreeSeconds) {
+        for (let second = 0; second < 3; second++) await act(() => vi.advanceTimersByTimeAsync(1000));
+      }
       if (item === defaultLabels.screenshotOnKeyPress) await user.keyboard("s");
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
       expect(getDisplayMedia).toHaveBeenCalledTimes(1);
