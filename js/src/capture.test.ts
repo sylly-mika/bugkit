@@ -1,5 +1,5 @@
 import { getFontEmbedCSS, toPng } from "html-to-image";
-import { capturePage, clearPageFonts } from "./capture.js";
+import { capturePage, clearPageFonts, type CaptureTrace } from "./capture.js";
 
 vi.mock("html-to-image", () => ({ toPng: vi.fn(), getFontEmbedCSS: vi.fn() }));
 
@@ -26,6 +26,26 @@ function pageWithSealLayer(
 }
 
 const MARKS = "[data-bugkit-scroll], [data-bugkit-layer]";
+
+const BOXES = {
+  on: { top: 10, bottom: 30, left: 0, right: 100, width: 100, height: 20 },
+  off: { top: 5000, bottom: 5020, left: 0, right: 100, width: 100, height: 20 },
+  unmarked: { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 },
+};
+
+function spyBoxes(): void {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const box = BOXES[(this.getAttribute("data-box") ?? "unmarked") as keyof typeof BOXES];
+    return { ...box, x: box.left, y: box.top, toJSON: () => box } as DOMRect;
+  });
+}
+
+function boxed(kind: "on" | "off" | null, children: Element[] = []): HTMLDivElement {
+  const el = document.createElement("div");
+  if (kind) el.setAttribute("data-box", kind);
+  el.append(...children);
+  return el;
+}
 
 function pageWithMarkedElements(): void {
   const panel = document.createElement("div");
@@ -595,5 +615,77 @@ describe("capturePage", () => {
     launcher.setAttribute("data-bugreport-launcher", "");
 
     expect(filter!(launcher)).toBe(false);
+  });
+
+  it("draws what is on screen and empties what is not", async () => {
+    toPngMock.mockResolvedValue("data:image/png;base64,AAAA");
+    spyBoxes();
+    const onScreen = boxed("on");
+    const offScreenChild = boxed("off");
+    const offScreen = boxed("off", [offScreenChild]);
+    const onScreenChild = boxed("on");
+    const wrapperWithOn = boxed(null, [onScreenChild]);
+    const offWrapperChild = boxed("off");
+    const wrapperWithOff = boxed(null, [offWrapperChild]);
+    document.body.append(onScreen, offScreen, wrapperWithOn, wrapperWithOff);
+    await capturePage();
+
+    const filter = toPngMock.mock.calls[0][1]!.filter!;
+    expect(filter(onScreen)).toBe(true);
+    expect(filter(offScreen)).toBe(true);
+    expect(filter(wrapperWithOn)).toBe(true);
+    expect(filter(wrapperWithOff)).toBe(true);
+    expect(filter(onScreenChild)).toBe(true);
+    expect(filter(offScreenChild)).toBe(false);
+    expect(filter(offWrapperChild)).toBe(false);
+  });
+
+  it("counts only what is cloned against the limit", async () => {
+    toPngMock.mockResolvedValue("data:image/png;base64,AAAA");
+    spyBoxes();
+    const hidden = boxed(null, Array.from({ length: 20 }, () => boxed("on")));
+    hidden.style.display = "none";
+    document.body.append(boxed("off", Array.from({ length: 20 }, () => boxed("off"))), hidden);
+    const trace: CaptureTrace = {};
+
+    await expect(capturePage({ nodeCap: 5, trace })).resolves.toEqual({
+      ok: true,
+      dataUrl: "data:image/png;base64,AAAA",
+    });
+    expect(trace.elements).toBe(1);
+  });
+
+  it("drops empty boxes past the soft cap and stops offsetting", async () => {
+    toPngMock.mockResolvedValue("data:image/png;base64,AAAA");
+    spyBoxes();
+    const originalScrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
+    Object.defineProperty(window, "scrollY", { value: 400, configurable: true });
+    const offBoxes = [boxed("off"), boxed("off"), boxed("off")];
+    const onScreen = boxed("on");
+    try {
+      document.body.append(...offBoxes, onScreen);
+      await capturePage({ softCap: 2 });
+
+      const options = toPngMock.mock.calls[0][1]!;
+      expect(offBoxes.map((el) => options.filter!(el))).toEqual([false, false, false]);
+      expect(options.filter!(onScreen)).toBe(true);
+      expect(options.style).toMatchObject({ marginTop: "0px", marginLeft: "0px" });
+    } finally {
+      if (originalScrollY) Object.defineProperty(window, "scrollY", originalScrollY);
+      else delete (window as unknown as Record<string, unknown>).scrollY;
+    }
+  });
+
+  it("waits for a slow redraw", async () => {
+    vi.useFakeTimers();
+    toPngMock.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve("data:image/png;base64,AAAA"), 8_000)),
+    );
+
+    const pending = capturePage();
+    await vi.advanceTimersByTimeAsync(8_000);
+
+    await expect(pending).resolves.toEqual({ ok: true, dataUrl: "data:image/png;base64,AAAA" });
+    vi.useRealTimers();
   });
 });

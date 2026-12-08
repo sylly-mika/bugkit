@@ -1,22 +1,25 @@
 import { getFontEmbedCSS, toPng } from "html-to-image";
+import { imageAllowed, LAUNCHER_ATTRIBUTE } from "./pictureRules.js";
 
-export const CAPTURE_TIMEOUT_MS = 5_000;
+export const CAPTURE_TIMEOUT_MS = 15_000;
 export const CAPTURE_NODE_CAP = 3_000;
+export const CAPTURE_NODE_LIMIT = 20_000;
 
 export type CaptureResult =
   | { ok: true; dataUrl: string }
   | { ok: false; reason: "too-many-nodes" | "timed-out" | "failed" | "skipped" };
 
+export type CaptureTrace = { elements?: number; error?: string };
+
 export type CaptureOptions = {
   root?: HTMLElement;
   nodeCap?: number;
+  softCap?: number;
   timeoutMs?: number;
   allowedImageOrigins?: string[];
   captureFonts?: boolean;
+  trace?: CaptureTrace;
 };
-
-/** The launcher marks itself with this, and is dropped from its own screenshot. */
-const LAUNCHER_ATTRIBUTE = "data-bugreport-launcher";
 
 /**
  * What survives into the clone. Two exclusions, both about the picture being of
@@ -40,9 +43,9 @@ const LAUNCHER_ATTRIBUTE = "data-bugreport-launcher";
  * that differs between dev (MinIO on its own port) and prod (a Spaces host).
  * The caller knows which origins those are; this module does not.
  */
-function captureFilter(allowedOrigins: string[]) {
+function captureFilter(allowedOrigins: string[], dropped: Set<Element>) {
   return (node: HTMLElement): boolean => {
-    if (node instanceof Element && node.hasAttribute(LAUNCHER_ATTRIBUTE)) {
+    if (node instanceof Element && (node.hasAttribute(LAUNCHER_ATTRIBUTE) || dropped.has(node))) {
       return false;
     }
 
@@ -50,17 +53,63 @@ function captureFilter(allowedOrigins: string[]) {
       return true;
     }
 
-    const src = node.currentSrc || node.src;
-    if (!src || src.startsWith("data:") || src.startsWith("blob:")) {
-      return true;
-    }
+    return imageAllowed(node, allowedOrigins);
+  };
+}
 
-    try {
-      return allowedOrigins.includes(new URL(src, window.location.href).origin);
-    } catch {
-      return false;
+/**
+ * WHY: html-to-image clones every element it is given, so what is off screen is
+ * planned here before the clone. A box that is off screen and holds nothing on
+ * screen is kept as an empty box, so the layout around it stays put; past the
+ * soft cap the bare pass drops those boxes instead.
+ */
+function planClone(root: HTMLElement, framed: boolean, bare: boolean) {
+  const width = document.documentElement.clientWidth || window.innerWidth;
+  const height = document.documentElement.clientHeight || window.innerHeight;
+  const hidden = new Set<Element>();
+  const off = new Set<Element>();
+  const flat = new Set<Element>();
+  const dropped = new Set<Element>();
+  let count = 0;
+  let boxes = 0;
+  const measure = (el: Element): void => {
+    const display = window.getComputedStyle(el).display;
+    if (display === "none" && el.tagName !== "STYLE") {
+      hidden.add(el);
+      return;
+    }
+    if (display === "inline" || display === "contents") flat.add(el);
+    const svg = el.tagName.toLowerCase() === "svg";
+    const children = svg ? [] : Array.from(el.children);
+    children.forEach(measure);
+    if (!framed || (svg && el.querySelector("defs, symbol"))) return;
+    const shown = children.filter((child) => !hidden.has(child));
+    if (!shown.every((child) => off.has(child))) return;
+    const box = el.getBoundingClientRect();
+    const sized = box.width > 0 || box.height > 0;
+    const outside = box.right <= 0 || box.bottom <= 0 || box.left >= width || box.top >= height;
+    if (sized ? outside : shown.length > 0) off.add(el);
+  };
+  const walk = (parent: Element): void => {
+    for (const child of Array.from(parent.children)) {
+      const empty = off.has(child) && !flat.has(child);
+      if (hidden.has(child) || (empty && bare)) {
+        dropped.add(child);
+        continue;
+      }
+      count += 1;
+      if (child.tagName.toLowerCase() === "svg") continue;
+      if (empty) {
+        boxes += 1;
+        Array.from(child.children).forEach((inner) => dropped.add(inner));
+        continue;
+      }
+      walk(child);
     }
   };
+  Array.from(root.children).forEach(measure);
+  walk(root);
+  return { dropped, count, boxes };
 }
 
 /**
@@ -290,21 +339,46 @@ function markPage(root: HTMLElement, allowedOrigins: string[]) {
   }
 }
 
+function errorName(error: unknown): string {
+  if (error instanceof Error) return error.name;
+  if (error instanceof Event) return error.type;
+  return "unknown";
+}
+
 export async function capturePage(options: CaptureOptions = {}): Promise<CaptureResult> {
   const root = options.root ?? document.body;
-  const nodeCap = options.nodeCap ?? CAPTURE_NODE_CAP;
+  const nodeCap = options.nodeCap ?? CAPTURE_NODE_LIMIT;
+  const softCap = options.softCap ?? CAPTURE_NODE_CAP;
   const timeoutMs = options.timeoutMs ?? CAPTURE_TIMEOUT_MS;
   const captureFonts = options.captureFonts ?? true;
   const allowedOrigins = [window.location.origin, ...(options.allowedImageOrigins ?? [])];
+  const framed = root === document.body;
+
+  const { scrolled, borders } = markPage(root, allowedOrigins);
+  let plan: ReturnType<typeof planClone>;
+  let bare = false;
+  try {
+    plan = planClone(root, framed, false);
+    if (framed && plan.boxes > softCap) {
+      plan = planClone(root, framed, true);
+      bare = true;
+    }
+  } catch (error) {
+    scrolled.unmark();
+    borders.unmark();
+    throw error;
+  }
+  if (options.trace) options.trace.elements = plan.count;
 
   // Counted first, never raced. toPng walks and clones the tree synchronously,
   // so a 5,000-row table freezes the tab for as long as that takes and the
   // timeout below would never get a turn to fire.
-  if (root.getElementsByTagName("*").length > nodeCap) {
+  if (plan.count > nodeCap) {
+    scrolled.unmark();
+    borders.unmark();
     return { ok: false, reason: "too-many-nodes" };
   }
 
-  const { scrolled, borders } = markPage(root, allowedOrigins);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const timeout = new Promise<CaptureResult>((resolve) => {
@@ -317,6 +391,11 @@ export async function capturePage(options: CaptureOptions = {}): Promise<Capture
   ])
     .then(([fonts, borderCSS]) => {
       const fontEmbedCSS = [fonts, scrolled.css, borderCSS].filter(Boolean).join("\n");
+      const framing = framed ? viewportFraming(root) : null;
+      if (framing && bare) {
+        framing.style.marginTop = "0px";
+        framing.style.marginLeft = "0px";
+      }
       return toPng(root, {
         // Deliberately off. html-to-image appends `?<timestamp>` to EVERY resource
         // URL when it is on, blob: included — and a blob URL with a query string
@@ -332,19 +411,22 @@ export async function capturePage(options: CaptureOptions = {}): Promise<Capture
         // WHY: a label set in the page's web font wraps differently in the browser's
         // fallback face; the pass inlines the @font-face rules the page uses.
         skipFonts: !fonts,
-        filter: captureFilter(allowedOrigins),
+        filter: captureFilter(allowedOrigins, plan.dropped),
         // A single image that cannot be inlined leaves a transparent hole rather
         // than rejecting the export, so a page with one broken asset still yields
         // a usable screenshot.
         imagePlaceholder:
           "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
         // A caller's own root is photographed whole; the page is framed.
-        ...(root === document.body ? viewportFraming(root) : {}),
+        ...(framing ?? {}),
         ...(fontEmbedCSS ? { fontEmbedCSS } : {}),
       });
     })
     .then((dataUrl): CaptureResult => ({ ok: true, dataUrl }))
-    .catch((): CaptureResult => ({ ok: false, reason: "failed" }));
+    .catch((error): CaptureResult => {
+      if (options.trace) options.trace.error = errorName(error);
+      return { ok: false, reason: "failed" };
+    });
 
   try {
     return await Promise.race([capture, timeout]);
