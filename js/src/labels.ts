@@ -59,6 +59,9 @@ export type BugReportLabels = {
   retakeOnKey?: string;
   removeScreenshot?: string;
   screenshotRemoved?: string;
+  captureReasonTooLarge?: string;
+  captureReasonTimedOut?: string;
+  captureReasonFailed?: string;
   captureCountdown?: (seconds: number) => string;
   captureKeyHint?: string;
   captureCancel?: string;
@@ -196,6 +199,9 @@ export const defaultLabels: ResolvedBugReportLabels = {
   retakeOnKey: "Retake on key press",
   removeScreenshot: "Send without screenshot",
   screenshotRemoved: "No screenshot will be sent.",
+  captureReasonTooLarge: "This page has too much on screen to draw.",
+  captureReasonTimedOut: "Drawing the page took too long.",
+  captureReasonFailed: "The browser could not draw the page.",
   captureCountdown: (seconds) => `Screenshot in ${seconds}… Press Esc to cancel.`,
   captureKeyHint: "Arrange the page, then press S to take the screenshot. Press Esc to cancel.",
   captureCancel: "Cancel screenshot",

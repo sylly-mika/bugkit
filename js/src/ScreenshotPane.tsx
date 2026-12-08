@@ -45,6 +45,8 @@ export type ScreenshotPaneProps = {
   allowReplace?: boolean;
   /** Replaces `labels.captureFailed` on the placeholder. */
   emptyMessage?: string;
+  /** Why the page could not be drawn, shown under `labels.captureFailed`. */
+  emptyReason?: string;
 };
 
 const STROKE = "#e11d48";
@@ -250,6 +252,7 @@ export const ScreenshotPane = forwardRef<ScreenshotPaneHandle, ScreenshotPanePro
       classNames,
       allowReplace = true,
       emptyMessage,
+      emptyReason,
     },
     ref,
   ) {
@@ -584,6 +587,7 @@ export const ScreenshotPane = forwardRef<ScreenshotPaneHandle, ScreenshotPanePro
           {toolbar}
           <div {...partProps(classNames, "placeholder")}>
             <span>{emptyMessage ?? labels.captureFailed}</span>
+            {emptyReason ? <span>{emptyReason}</span> : null}
             <span>{labels.captureFallbackHint}</span>
             {allowReplace ? upload : null}
             {rejection}

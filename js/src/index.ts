@@ -9,4 +9,4 @@ export type { BugReportPart, BugReportClassNames } from "./theme.js";
 export { defaultLabels } from "./labels.js";
 export type { BugReportKindLabels, BugReportLabelOverrides, BugReportLabels } from "./labels.js";
 export { BUG_KINDS, SUMMARY_LIMIT, buildBugReportForm } from "./payload.js";
-export type { BugKind, BugReportContext } from "./payload.js";
+export type { BugKind, BugReportContext, CaptureRecord } from "./payload.js";

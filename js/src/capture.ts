@@ -1,13 +1,15 @@
 import { getFontEmbedCSS, toPng } from "html-to-image";
+import type { CaptureRecord } from "./payload.js";
 import { imageAllowed, LAUNCHER_ATTRIBUTE } from "./pictureRules.js";
 
 export const CAPTURE_TIMEOUT_MS = 15_000;
 export const CAPTURE_NODE_CAP = 3_000;
 export const CAPTURE_NODE_LIMIT = 20_000;
 
-export type CaptureResult =
+export type CaptureResult = (
   | { ok: true; dataUrl: string }
-  | { ok: false; reason: "too-many-nodes" | "timed-out" | "failed" | "skipped" };
+  | { ok: false; reason: "too-many-nodes" | "timed-out" | "failed" | "skipped" }
+) & { record?: CaptureRecord };
 
 export type CaptureTrace = { elements?: number; error?: string };
 

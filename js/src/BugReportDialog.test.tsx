@@ -470,6 +470,31 @@ describe("BugReportDialog", () => {
     expect(screen.getByLabelText("uploadLabel")).toBeInTheDocument();
   });
 
+  it.each([
+    { reason: "too-many-nodes" as const, text: "captureReasonTooLarge" },
+    { reason: "timed-out" as const, text: "captureReasonTimedOut" },
+    { reason: "failed" as const, text: "captureReasonFailed" },
+  ])("says why there is no picture when the page was not drawn: $reason", ({ reason, text }) => {
+    renderDialog({ capture: { ok: false, reason, record: { method: "none", reason } } });
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByText("captureFallbackHint")).toBeInTheDocument();
+  });
+
+  it("records why the screenshot is missing in the report", async () => {
+    const user = userEvent.setup();
+    const record = { method: "none" as const, reason: "timed-out" };
+    const { submit } = renderDialog({ capture: { ok: false, reason: "timed-out", record } });
+
+    await user.type(screen.getByLabelText("summaryLabel"), "No image");
+    await user.type(screen.getByLabelText("bug.descriptionLabel"), "No image, still a bug");
+    await user.click(screen.getByRole("button", { name: "bug.send" }));
+
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    const diagnostics = JSON.parse(String(submit.mock.calls[0][0].get("diagnostics")));
+    expect(diagnostics.capture).toEqual(record);
+  });
+
   it("sends a text-only report when there is no screenshot", async () => {
     const user = userEvent.setup();
     const { submit } = renderDialog({ capture: { ok: false, reason: "failed" } });

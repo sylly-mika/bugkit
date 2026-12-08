@@ -80,6 +80,16 @@ const DISCARD_TITLE_ID = "bug-report-discard-title";
 const DISCARD_BODY_ID = "bug-report-discard-body";
 
 // WHY: the Modal restores the same body overflow; a second counter would write back a stale "hidden".
+function captureReasonText(
+  reason: string,
+  labels: ReturnType<typeof mergeLabels>,
+): string | undefined {
+  if (reason === "too-many-nodes") return labels.captureReasonTooLarge;
+  if (reason === "timed-out") return labels.captureReasonTimedOut;
+  if (reason === "failed") return labels.captureReasonFailed;
+  return undefined;
+}
+
 function lockBodyScroll(): () => void {
   if (document.body.style.overflow === "hidden") return () => {};
 
@@ -295,6 +305,7 @@ export function BugReportDialog(props: BugReportDialogProps) {
       environment,
       diagnostics,
       screenshot: null,
+      capture: capture.record,
     };
 
     try {
@@ -422,6 +433,7 @@ export function BugReportDialog(props: BugReportDialogProps) {
                 labels={labels}
                 onImageChosen={(chosen) => setDataUrl(chosen)}
                 emptyMessage={capture.ok === false && capture.reason === "skipped" ? labels.screenshotRemoved : undefined}
+                emptyReason={capture.ok === false ? captureReasonText(capture.reason, labels) : undefined}
                 expanded={expanded}
                 onToggleExpanded={() => setExpanded(!expanded)}
                 onMarkupChange={setMarkedUp}
