@@ -9,7 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { BugReportDialog, type BugReportConfirmation } from "./BugReportDialog.js";
-import { capturePage, type CaptureResult } from "./capture.js";
+import type { CaptureResult } from "./capture.js";
 import {
   readEnvironment,
   type BugReportContext,
@@ -25,6 +25,7 @@ import {
   type ResolvedBugReportLabels,
 } from "./labels.js";
 import { ReportedIssuesPanel } from "./ReportedIssuesPanel.js";
+import { requestShare, stopShare, takeScreenshot, type Share } from "./screenshot.js";
 import { partProps, useBugkitStyles, type BugReportClassNames } from "./theme.js";
 
 const SCREENSHOT_DELAY_SECONDS = 3;
@@ -56,6 +57,8 @@ export type BugReportButtonProps = {
   allowedImageOrigins?: string[];
   /** Embeds the page's web fonts in the screenshot so its labels wrap as they do on the page (default true); false skips that for a host where it is slow. */
   captureFonts?: boolean;
+  /** Takes the screenshot with the browser's own screen capture, which asks the reporter to share this tab; the page redraw is the fallback (default false). */
+  browserCapture?: boolean;
   /**
    * The host dresses the launcher. This folder owns what the button DOES —
    * capture before the dialog, keep focus, stay out of its own screenshot — and
@@ -132,6 +135,7 @@ export function BugReportButton(props: BugReportButtonProps) {
     diagnostics,
     allowedImageOrigins,
     captureFonts,
+    browserCapture,
     className,
     children,
     onOpenChange,
@@ -159,6 +163,9 @@ export function BugReportButton(props: BugReportButtonProps) {
   // The guard the state cannot be: two presses in one tick both read the
   // render's `busy` as false, and each starts a full-page clone.
   const capturing = useRef(false);
+  const shareRef = useRef<Share | null>(null);
+  // WHY: cancel and unmount bump it, so a continuation that finds another number stops its share and does nothing else.
+  const flow = useRef(0);
   const launcher = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -180,15 +187,30 @@ export function BugReportButton(props: BugReportButtonProps) {
     onOpenChange?.(true);
   }
 
-  async function open() {
-    if (capturing.current) return;
+  // WHY: the browser only lets the share request through inside the click that chose the mode, so it is made here and read later.
+  function startCapture() {
     capturing.current = true;
+    shareRef.current = browserCapture ? requestShare() : null;
+  }
+
+  function takeShare(): Share | null {
+    const share = shareRef.current;
+    shareRef.current = null;
+    return share;
+  }
+
+  function dropShare() {
+    const share = takeShare();
+    if (share) stopShare(share);
+  }
+
+  async function open() {
     setBusy(true);
     try {
       // Capture first, dialog second — the page has to be photographed before
       // our own UI is in the frame. Everything else is read at the same instant
       // so the context and the image describe the same moment.
-      const capture = await capturePage({ allowedImageOrigins, captureFonts });
+      const capture = await takeScreenshot({ share: takeShare(), allowedImageOrigins, captureFonts });
       showDialog(sessionFor(capture));
     } finally {
       capturing.current = false;
@@ -198,8 +220,10 @@ export function BugReportButton(props: BugReportButtonProps) {
 
   function press() {
     if (capturing.current) return;
-    if (!menuMode) void open();
-    else if (menuOpen) closeMenu();
+    if (!menuMode) {
+      startCapture();
+      void open();
+    } else if (menuOpen) closeMenu();
     else setMenuOpen(true);
   }
 
@@ -222,12 +246,23 @@ export function BugReportButton(props: BugReportButtonProps) {
 
   function choose(choice: ScreenshotChoice) {
     closeMenu();
-    if (choice === "now") requestAnimationFrame(() => void open());
-    else if (choice === "send") showDialog(sessionFor({ ok: false, reason: "skipped" }));
-    else {
+    if (choice === "now") {
+      startCapture();
+      requestAnimationFrame(() => void open());
+    } else if (choice === "send") {
+      showDialog(sessionFor({ ok: false, reason: "skipped", record: { method: "none", reason: "skipped" } }));
+    } else {
       // WHY: the ref stays set through the wait, so the launcher cannot start a second capture while the dialog is away.
-      capturing.current = true;
-      setPending(choice === "delay" ? { mode: "delay", secondsLeft: SCREENSHOT_DELAY_SECONDS } : { mode: "key" });
+      startCapture();
+      const id = flow.current;
+      const share = shareRef.current;
+      const begin = () => {
+        if (id !== flow.current) return;
+        setPending(choice === "delay" ? { mode: "delay", secondsLeft: SCREENSHOT_DELAY_SECONDS } : { mode: "key" });
+      };
+      // WHY: the countdown starts once the browser has answered, so the reporter is not counting down to a prompt.
+      if (share) void share.then(begin);
+      else begin();
     }
   }
 
@@ -274,22 +309,38 @@ export function BugReportButton(props: BugReportButtonProps) {
   }
 
   function cancelWait() {
+    flow.current += 1;
+    dropShare();
     capturing.current = false;
     setPending(null);
     launcher.current?.focus();
   }
 
   async function captureAfterWait() {
+    const id = flow.current;
     setPending(null);
+    const share = takeShare();
     await nextFrame();
+    if (id !== flow.current) {
+      if (share) stopShare(share);
+      return;
+    }
     try {
-      const next = sessionFor(await capturePage({ allowedImageOrigins, captureFonts }));
+      const next = sessionFor(await takeScreenshot({ share, allowedImageOrigins, captureFonts }));
       launcher.current?.focus();
       showDialog(next);
     } finally {
       capturing.current = false;
     }
   }
+
+  // WHY: an unmounted button has no one to show a share to, so its request and any tracks it gets are stopped here.
+  useEffect(() => {
+    return () => {
+      flow.current += 1;
+      dropShare();
+    };
+  }, []);
 
   useEffect(() => {
     if (pending === null) return;

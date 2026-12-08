@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.13.0
+
+- npm: BugReportButton takes browserCapture (default false): the screenshot
+  comes from the browser's screen capture, which asks the reporter to share
+  this tab, and falls back to the page redraw.
+- npm: the page redraw draws what is on screen whatever the page's size: it
+  waits up to 15 seconds, drops off-screen boxes past 3000 elements, and gives
+  no picture past 20000 ("This page has too much on screen to draw.").
+- npm: a failed screenshot says why in the dialog, and the report's
+  diagnostics carry a `capture` record of how the picture was taken.
+- Nothing is removed.
+
 ## v0.12.0
 
 - npm: BugReportButton takes listReports, and BugReport takes reportsEndpoint:
