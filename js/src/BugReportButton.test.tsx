@@ -1198,7 +1198,9 @@ describe("BugReportButton", () => {
       expect(getDisplayMedia).toHaveBeenCalledTimes(item === null ? 1 : 0);
       if (item !== null) {
         const option = await screen.findByRole("menuitem", { name: item });
-        fireEvent.click(option);
+        await act(async () => {
+          fireEvent.click(option);
+        });
         expect(getDisplayMedia).toHaveBeenCalledTimes(1);
       }
 
