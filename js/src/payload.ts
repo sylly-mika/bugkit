@@ -42,6 +42,15 @@ export type BugReportEnvironment = {
   at: string;
 };
 
+/** How the screenshot was taken, and why it is missing or a redraw. */
+export type CaptureRecord = {
+  method: "browser" | "redraw" | "none" | "chosen";
+  reason?: string;
+  error?: string;
+  elements?: number;
+  browser_error?: string;
+};
+
 export type BugReportPayload = {
   kind: BugKind;
   summary: string;
@@ -51,6 +60,7 @@ export type BugReportPayload = {
   environment: BugReportEnvironment;
   diagnostics: unknown;
   screenshot: Blob | null;
+  capture?: CaptureRecord;
 };
 
 /** The intake route's cap on the diagnostics part (I1): 32 KiB of UTF-8. */
@@ -79,15 +89,19 @@ function utf8Bytes(text: string): number {
  * at most DIAGNOSTICS_LIMIT_BYTES of UTF-8. Over the limit, the oldest entries
  * go first, so an over-large buffer never costs the reporter the whole report.
  */
-function diagnosticsPart(environment: BugReportEnvironment, diagnostics: unknown): string {
-  const wrap = (entries: unknown) => JSON.stringify({ environment, entries });
+function diagnosticsPart(
+  environment: BugReportEnvironment,
+  diagnostics: unknown,
+  capture?: CaptureRecord,
+): string {
+  const wrap = (entries: unknown) => JSON.stringify({ environment, capture, entries });
   const entries = diagnostics === undefined ? null : diagnostics;
 
   let json: string;
   try {
     json = wrap(entries);
   } catch {
-    return nullEntriesPart(environment);
+    return nullEntriesPart(environment, capture);
   }
   if (utf8Bytes(json) <= DIAGNOSTICS_LIMIT_BYTES) return json;
 
@@ -97,16 +111,20 @@ function diagnosticsPart(environment: BugReportEnvironment, diagnostics: unknown
       if (utf8Bytes(candidate) <= DIAGNOSTICS_LIMIT_BYTES) return candidate;
     }
   }
-  return nullEntriesPart(environment);
+  return nullEntriesPart(environment, capture);
 }
 
 /**
  * The environment with null entries. When even that is over the limit, the user
  * agent is cut, by whole code points, to the longest prefix that fits.
  */
-function nullEntriesPart(environment: BugReportEnvironment): string {
+function nullEntriesPart(environment: BugReportEnvironment, capture?: CaptureRecord): string {
   const wrap = (userAgent: string) =>
-    JSON.stringify({ environment: { ...environment, user_agent: userAgent }, entries: null });
+    JSON.stringify({
+      environment: { ...environment, user_agent: userAgent },
+      capture,
+      entries: null,
+    });
   const chars = Array.from(environment.user_agent);
   const fits = (count: number) =>
     utf8Bytes(wrap(chars.slice(0, count).join(""))) <= DIAGNOSTICS_LIMIT_BYTES;
@@ -134,7 +152,10 @@ export function buildBugReportForm(payload: BugReportPayload): FormData {
   form.append("viewport", payload.environment.viewport);
   const requestId = requestIdOf(payload.context);
   if (requestId !== undefined) form.append("request_id", requestId);
-  form.append("diagnostics", diagnosticsPart(payload.environment, payload.diagnostics));
+  form.append(
+    "diagnostics",
+    diagnosticsPart(payload.environment, payload.diagnostics, payload.capture),
+  );
 
   if (payload.screenshot !== null) {
     form.append("screenshot", payload.screenshot, "screenshot.png");

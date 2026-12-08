@@ -1151,4 +1151,126 @@ describe("BugReportButton", () => {
       expect(document.querySelector("style[data-bugkit-styles]")?.getAttribute("nonce")).toBe("n2");
     });
   });
+
+  describe("the browser's screen capture", () => {
+    const track = { stop: vi.fn(), readyState: "live", getSettings: () => ({ displaySurface: "browser" }) };
+    const stream = { getVideoTracks: () => [track], getTracks: () => [track] };
+    const getDisplayMedia = vi.fn();
+
+    beforeEach(() => {
+      getDisplayMedia.mockReset().mockResolvedValue(stream);
+      track.stop.mockClear();
+      Object.defineProperty(navigator, "mediaDevices", { value: { getDisplayMedia }, configurable: true });
+      vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+      vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(100);
+      vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(50);
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+        drawImage: vi.fn(),
+      } as unknown as CanvasRenderingContext2D);
+      vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AAECAw==");
+    });
+
+    afterEach(() => {
+      delete (navigator as { mediaDevices?: unknown }).mediaDevices;
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    it.each([
+      ["Screenshot now", defaultLabels.screenshotNow],
+      ["Screenshot in 3 seconds", defaultLabels.screenshotInThreeSeconds],
+      ["Screenshot on key press", defaultLabels.screenshotOnKeyPress],
+      ["the launcher with no menu", null],
+    ])("asks the browser at the click that chose %s, and asks once", async (_, item) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(
+        <BugReportButton
+          submit={vi.fn()}
+          getContext={getContext}
+          diagnostics={() => []}
+          browserCapture
+          screenshotModes={item !== null}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: item === null ? defaultLabels.buttonLabel : launcherName }));
+      expect(getDisplayMedia).toHaveBeenCalledTimes(item === null ? 1 : 0);
+      if (item !== null) {
+        const option = await screen.findByRole("menuitem", { name: item });
+        await act(async () => {
+          fireEvent.click(option);
+        });
+        expect(getDisplayMedia).toHaveBeenCalledTimes(1);
+      }
+
+      expect(getDisplayMedia).toHaveBeenCalledTimes(1);
+      expect(getDisplayMedia).toHaveBeenCalledWith(
+        expect.objectContaining({
+          preferCurrentTab: true,
+          video: expect.objectContaining({ displaySurface: "browser" }),
+        }),
+      );
+      if (item === defaultLabels.screenshotInThreeSeconds) {
+        for (let second = 0; second < 3; second++) await act(() => vi.advanceTimersByTimeAsync(1000));
+      }
+      if (item === defaultLabels.screenshotOnKeyPress) await user.keyboard("s");
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      expect(getDisplayMedia).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([["Escape"], ["Cancel"], ["unmount"]])("stops the browser's share when the wait is ended by %s", async (how) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const { unmount } = render(
+        <BugReportButton submit={vi.fn()} getContext={getContext} diagnostics={() => []} browserCapture />,
+      );
+      await user.click(screen.getByRole("button", { name: launcherName }));
+      await user.click(await screen.findByRole("menuitem", { name: defaultLabels.screenshotInThreeSeconds }));
+      await waitFor(() => expect(captureHintText()).toBe(defaultLabels.captureCountdown(3)));
+
+      if (how === "Escape") await user.keyboard("{Escape}");
+      else if (how === "Cancel") await user.click(screen.getByRole("button", { name: defaultLabels.captureCancel }));
+      else unmount();
+
+      await waitFor(() => expect(track.stop).toHaveBeenCalled());
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("stops a share that arrives after the button unmounted, and opens no report", async () => {
+      let answer: (granted: typeof stream) => void = () => {};
+      getDisplayMedia.mockReturnValueOnce(new Promise<typeof stream>((resolve) => (answer = resolve)));
+      const onOpenChange = vi.fn();
+      const { unmount } = render(
+        <BugReportButton
+          submit={vi.fn()}
+          getContext={getContext}
+          diagnostics={() => []}
+          browserCapture
+          screenshotModes={false}
+          onOpenChange={onOpenChange}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: defaultLabels.buttonLabel }));
+      expect(getDisplayMedia).toHaveBeenCalledTimes(1);
+
+      unmount();
+      answer(stream);
+
+      await waitFor(() => expect(track.stop).toHaveBeenCalled());
+      expect(onOpenChange).not.toHaveBeenCalledWith(true);
+    });
+
+    it("takes no browser capture unless browserCapture is on", async () => {
+      const user = userEvent.setup();
+      toPngMock.mockResolvedValue("data:image/png;base64,AAECAw==");
+      renderButton();
+
+      await shootNow(user);
+
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      expect(getDisplayMedia).not.toHaveBeenCalled();
+    });
+  });
 });

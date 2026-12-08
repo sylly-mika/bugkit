@@ -289,6 +289,15 @@ once and opens the dialog. The item and menu texts are the label keys
 `screenshot-modes` (the menu), `screenshot-mode` (each item), `capture-hint`
 and `capture-cancel`.
 
+`browserCapture` (default `false`) asks the reporter, at the click that chose
+the mode, to share this tab, and takes the screenshot from that share. The
+launcher, images from other origins and foreign iframes are hidden for that
+frame. If the browser refuses, does not answer within a minute, or gives a
+frame that cannot be used, the page redraw is taken instead; the report's
+`capture` record names the method and the browser's error. The page redraw
+draws what is on screen: it waits up to 15 seconds, and past 3000 elements
+it drops off-screen boxes, past 20000 it gives no picture.
+
 ## Style the dialog
 
 The dialog reads the page's `--color-*`, `--font-*` and `--radius-*` CSS
@@ -537,6 +546,7 @@ output shows it as `<redacted>`. The client never follows a redirect.
 | `diagnostics` | `() => unknown` | none | Extra context, sent inside the `diagnostics` JSON part. |
 | `allowedImageOrigins` | `string[]` | none | Image origins, besides the page's own, the screenshot may include. |
 | `captureFonts` | `boolean` | `true` | Embeds the page's web fonts in the screenshot so its labels wrap as they do on the page; `false` skips that for a host where it is slow. A font that cannot be read leaves the browser's own face in its place. |
+| `browserCapture` | `boolean` | `false` | Takes the screenshot with the browser's screen capture, which asks the reporter to share this tab; the page redraw is the fallback, and the report records how the picture was taken. `false` never asks the browser. |
 | `className` | `string` | none | Class of the launcher button. |
 | `children` | `ReactNode` | the label | Launcher content. |
 | `onOpenChange` | `(open: boolean) => void` | none | Called when the dialog opens or closes. |
