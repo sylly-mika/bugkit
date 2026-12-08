@@ -139,7 +139,7 @@ describe("takeScreenshot with the browser's frame", () => {
       error: "TooLarge",
       arrange: () => {
         vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(
-          "data:image/png;base64," + "A".repeat(6_000_000),
+          "data:image/png;base64," + "A".repeat(7_000_000),
         );
       },
       stopped: true,

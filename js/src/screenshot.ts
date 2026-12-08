@@ -8,6 +8,7 @@ export const SHARE_TIMEOUT_MS = 60_000;
 const FRAME_TIMEOUT_MS = 5_000;
 const FRAME_SETTLE_MS = 300;
 const PICTURE_BYTES = 4 * 1024 * 1024;
+const PICTURE_LIMIT_BYTES = 5 * 1024 * 1024;
 const SHRINK_STEP = 0.75;
 const SHRINK_PASSES = 4;
 
@@ -198,7 +199,7 @@ function drawFrame(video: HTMLVideoElement): Frame {
     dataUrl = drawAt(video, scale);
   }
   if (dataUrl === null) return { error: "NoCanvas" };
-  if (decodedBytes(dataUrl) > PICTURE_BYTES) return { error: "TooLarge" };
+  if (decodedBytes(dataUrl) > PICTURE_LIMIT_BYTES) return { error: "TooLarge" };
   return { dataUrl };
 }
 
