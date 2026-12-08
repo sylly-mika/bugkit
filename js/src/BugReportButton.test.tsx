@@ -1252,7 +1252,7 @@ describe("BugReportButton", () => {
           onOpenChange={onOpenChange}
         />,
       );
-      fireEvent.click(screen.getByRole("button", { name: launcherName }));
+      fireEvent.click(screen.getByRole("button", { name: defaultLabels.buttonLabel }));
       expect(getDisplayMedia).toHaveBeenCalledTimes(1);
 
       unmount();
