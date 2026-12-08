@@ -14,6 +14,7 @@ import {
   type BugReportPayload,
   type BugReportResult,
   type BugReportSubmit,
+  type CaptureRecord,
 } from "./payload.js";
 import type { CaptureResult } from "./capture.js";
 import { formatFiled, mergeLabels, type BugReportKindLabels, type BugReportLabels } from "./labels.js";
@@ -79,7 +80,6 @@ const SHARED_HINT_ID = "bug-report-shared-hint";
 const DISCARD_TITLE_ID = "bug-report-discard-title";
 const DISCARD_BODY_ID = "bug-report-discard-body";
 
-// WHY: the Modal restores the same body overflow; a second counter would write back a stale "hidden".
 function captureReasonText(
   reason: string,
   labels: ReturnType<typeof mergeLabels>,
@@ -90,6 +90,7 @@ function captureReasonText(
   return undefined;
 }
 
+// WHY: the Modal restores the same body overflow; a second counter would write back a stale "hidden".
 function lockBodyScroll(): () => void {
   if (document.body.style.overflow === "hidden") return () => {};
 
@@ -126,6 +127,7 @@ export function BugReportDialog(props: BugReportDialogProps) {
   const [impact, setImpact] = useState<BugImpact>(restored?.impact ?? "workaround");
   const [draftSaved, setDraftSaved] = useState(() => readDraft() !== null);
   const [dataUrl, setDataUrl] = useState(capture.ok ? capture.dataUrl : null);
+  const [captureRecord, setCaptureRecord] = useState<CaptureRecord | undefined>(capture.record);
   const [descriptionInvalid, setDescriptionInvalid] = useState(false);
   const [oversize, setOversize] = useState(false);
   const [copyState, setCopyState] = useState<CopyState>("idle");
@@ -305,7 +307,7 @@ export function BugReportDialog(props: BugReportDialogProps) {
       environment,
       diagnostics,
       screenshot: null,
-      capture: capture.record,
+      capture: captureRecord,
     };
 
     try {
@@ -313,7 +315,11 @@ export function BugReportDialog(props: BugReportDialogProps) {
       const tooLarge = screenshot !== null && screenshot.size > SCREENSHOT_LIMIT_BYTES;
 
       setOversize(tooLarge);
-      payload = { ...payload, screenshot: tooLarge ? null : screenshot };
+      payload = {
+        ...payload,
+        screenshot: tooLarge ? null : screenshot,
+        capture: tooLarge ? { method: "none", reason: "too-large" } : captureRecord,
+      };
 
       const result: BugReportResult = await submit(buildBugReportForm(payload));
       clearDraft();
@@ -431,7 +437,15 @@ export function BugReportDialog(props: BugReportDialogProps) {
                 ref={paneRef}
                 dataUrl={dataUrl}
                 labels={labels}
-                onImageChosen={(chosen) => setDataUrl(chosen)}
+                onImageChosen={(chosen) => {
+                  setDataUrl(chosen);
+                  setCaptureRecord((previous) => ({
+                    method: "chosen",
+                    reason: previous?.reason,
+                    error: previous?.error,
+                    browser_error: previous?.browser_error,
+                  }));
+                }}
                 emptyMessage={capture.ok === false && capture.reason === "skipped" ? labels.screenshotRemoved : undefined}
                 emptyReason={capture.ok === false ? captureReasonText(capture.reason, labels) : undefined}
                 expanded={expanded}

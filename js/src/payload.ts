@@ -44,7 +44,7 @@ export type BugReportEnvironment = {
 
 /** How the screenshot was taken, and why it is missing or a redraw. */
 export type CaptureRecord = {
-  method: "browser" | "redraw" | "none";
+  method: "browser" | "redraw" | "none" | "chosen";
   reason?: string;
   error?: string;
   elements?: number;

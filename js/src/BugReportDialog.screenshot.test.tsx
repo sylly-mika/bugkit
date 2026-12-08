@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BugReportDialog, type BugReportDialogProps } from "./BugReportDialog.js";
@@ -8,7 +8,11 @@ import type { BugReportContext, BugReportEnvironment } from "./payload.js";
 // The dialog's own file drives the real pane, which in jsdom can only ever
 // answer null — it loads no image, so there is nothing to flatten. What the
 // dialog does with the answers a browser gives has to be driven from a stand-in.
-const pane = vi.hoisted(() => ({ toBlob: vi.fn(), cancelText: () => false }));
+const pane = vi.hoisted(() => ({
+  toBlob: vi.fn(),
+  cancelText: () => false,
+  choose: (_dataUrl: string) => {},
+}));
 
 // The stand-in shows the placeholder line the real pane shows without a picture,
 // so the text the dialog hands it can be read back.
@@ -17,10 +21,16 @@ vi.mock("./ScreenshotPane.js", async () => {
 
   return {
     ScreenshotPane: forwardRef(function FakePane(
-      props: { dataUrl: string | null; labels: ResolvedBugReportLabels; emptyMessage?: string },
+      props: {
+        dataUrl: string | null;
+        labels: ResolvedBugReportLabels;
+        emptyMessage?: string;
+        onImageChosen: (dataUrl: string) => void;
+      },
       ref,
     ) {
       useImperativeHandle(ref, () => pane, []);
+      pane.choose = props.onImageChosen;
       if (props.dataUrl !== null) return null;
       return <p>{props.emptyMessage ?? props.labels.captureFailed}</p>;
     }),
@@ -190,5 +200,41 @@ describe("BugReportDialog and the screenshot it is handed", () => {
 
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0][0].get("screenshot")).toBeNull();
+  });
+
+  it("records a picture the reporter chose as chosen, keeping the failed attempt's reason", async () => {
+    const user = userEvent.setup();
+    const { submit } = renderDialog(undefined, {
+      capture: {
+        ok: false,
+        reason: "failed",
+        record: { method: "redraw", reason: "failed", browser_error: "NotAllowedError" },
+      },
+    });
+
+    act(() => pane.choose("data:image/png;base64,AAECAw=="));
+    await fillAndSend(user, "Picked by hand");
+
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    const diagnostics = JSON.parse(submit.mock.calls[0][0].get("diagnostics") as string);
+    expect(diagnostics.capture).toEqual({
+      method: "chosen",
+      reason: "failed",
+      browser_error: "NotAllowedError",
+    });
+  });
+
+  it("records an export over the cap as left out, not as the capture method", async () => {
+    const user = userEvent.setup();
+    pane.toBlob.mockResolvedValue(
+      new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: "image/png" }),
+    );
+    const { submit } = renderDialog();
+
+    await fillAndSend(user, "Too big to send");
+
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    const diagnostics = JSON.parse(submit.mock.calls[0][0].get("diagnostics") as string);
+    expect(diagnostics.capture).toEqual({ method: "none", reason: "too-large" });
   });
 });
