@@ -197,7 +197,9 @@ function drawFrame(video: HTMLVideoElement): Frame {
     scale *= SHRINK_STEP;
     dataUrl = drawAt(video, scale);
   }
-  return dataUrl === null ? { error: "NoCanvas" } : { dataUrl };
+  if (dataUrl === null) return { error: "NoCanvas" };
+  if (decodedBytes(dataUrl) > PICTURE_BYTES) return { error: "TooLarge" };
+  return { dataUrl };
 }
 
 function drawAt(video: HTMLVideoElement, scale: number): string | null {

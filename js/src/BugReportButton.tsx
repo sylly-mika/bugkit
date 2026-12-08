@@ -204,13 +204,15 @@ export function BugReportButton(props: BugReportButtonProps) {
     if (share) stopShare(share);
   }
 
-  async function open() {
+  async function open(held = false, flowId = flow.current) {
+    if (!held && capturing.current) return;
     setBusy(true);
     try {
       // Capture first, dialog second — the page has to be photographed before
       // our own UI is in the frame. Everything else is read at the same instant
       // so the context and the image describe the same moment.
       const capture = await takeScreenshot({ share: takeShare(), allowedImageOrigins, captureFonts });
+      if (flowId !== flow.current) return;
       showDialog(sessionFor(capture));
     } finally {
       capturing.current = false;
@@ -222,7 +224,7 @@ export function BugReportButton(props: BugReportButtonProps) {
     if (capturing.current) return;
     if (!menuMode) {
       startCapture();
-      void open();
+      void open(true);
     } else if (menuOpen) closeMenu();
     else setMenuOpen(true);
   }
@@ -248,7 +250,8 @@ export function BugReportButton(props: BugReportButtonProps) {
     closeMenu();
     if (choice === "now") {
       startCapture();
-      requestAnimationFrame(() => void open());
+      const id = flow.current;
+      requestAnimationFrame(() => void open(true, id));
     } else if (choice === "send") {
       showDialog(sessionFor({ ok: false, reason: "skipped", record: { method: "none", reason: "skipped" } }));
     } else {

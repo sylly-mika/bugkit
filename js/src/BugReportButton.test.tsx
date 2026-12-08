@@ -1195,11 +1195,11 @@ describe("BugReportButton", () => {
       );
 
       fireEvent.click(screen.getByRole("button", { name: item === null ? defaultLabels.buttonLabel : launcherName }));
+      expect(getDisplayMedia).toHaveBeenCalledTimes(item === null ? 1 : 0);
       if (item !== null) {
         const option = await screen.findByRole("menuitem", { name: item });
-        await act(async () => {
-          fireEvent.click(option);
-        });
+        fireEvent.click(option);
+        expect(getDisplayMedia).toHaveBeenCalledTimes(1);
       }
 
       expect(getDisplayMedia).toHaveBeenCalledTimes(1);
@@ -1234,6 +1234,30 @@ describe("BugReportButton", () => {
       await waitFor(() => expect(track.stop).toHaveBeenCalled());
       await act(() => vi.advanceTimersByTimeAsync(5000));
       expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("stops a share that arrives after the button unmounted, and opens no report", async () => {
+      let answer: (granted: typeof stream) => void = () => {};
+      getDisplayMedia.mockReturnValueOnce(new Promise<typeof stream>((resolve) => (answer = resolve)));
+      const onOpenChange = vi.fn();
+      const { unmount } = render(
+        <BugReportButton
+          submit={vi.fn()}
+          getContext={getContext}
+          diagnostics={() => []}
+          browserCapture
+          screenshotModes={false}
+          onOpenChange={onOpenChange}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: launcherName }));
+      expect(getDisplayMedia).toHaveBeenCalledTimes(1);
+
+      unmount();
+      answer(stream);
+
+      await waitFor(() => expect(track.stop).toHaveBeenCalled());
+      expect(onOpenChange).not.toHaveBeenCalledWith(true);
     });
 
     it("takes no browser capture unless browserCapture is on", async () => {

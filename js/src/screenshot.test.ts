@@ -135,6 +135,15 @@ describe("takeScreenshot with the browser's frame", () => {
       },
       stopped: true,
     },
+    {
+      error: "TooLarge",
+      arrange: () => {
+        vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(
+          "data:image/png;base64," + "A".repeat(6_000_000),
+        );
+      },
+      stopped: true,
+    },
   ])("falls back to the redraw and says why: $error", async ({ error, arrange, stopped }) => {
     vi.useFakeTimers();
     arrange();
@@ -149,6 +158,27 @@ describe("takeScreenshot with the browser's frame", () => {
       record: { method: "redraw", elements: expect.any(Number), browser_error: error },
     });
     expect(track.stop).toHaveBeenCalledTimes(stopped ? 1 : 0);
+  });
+
+  it("gives up on a prompt nobody answers, and stops the stream that arrives after that", async () => {
+    vi.useFakeTimers();
+    let answer: (granted: MediaStream) => void = () => {};
+    stubShare(() => new Promise<MediaStream>((resolve) => (answer = resolve)));
+
+    const pending = takeScreenshot({ share: requestShare(), captureFonts: false });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.runAllTimersAsync();
+    const result = await pending;
+
+    expect(result).toEqual({
+      ok: true,
+      dataUrl: REDRAW,
+      record: { method: "redraw", elements: expect.any(Number), browser_error: "PromptTimeout" },
+    });
+
+    answer(stream);
+    await vi.runAllTimersAsync();
+    expect(track.stop).toHaveBeenCalledTimes(1);
   });
 
   it("gives no picture and records both errors when the redraw fails too", async () => {
