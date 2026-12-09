@@ -47,6 +47,8 @@ export type CaptureRecord = {
   method: "browser" | "redraw" | "none" | "chosen";
   reason?: string;
   error?: string;
+  error_message?: string;
+  reduced?: boolean;
   elements?: number;
   browser_error?: string;
 };

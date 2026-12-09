@@ -99,7 +99,14 @@ export async function takeScreenshot(options: {
   if (result.ok) {
     return {
       ...result,
-      record: record({ method: "redraw", elements: trace.elements, browser_error: browserError }),
+      record: record({
+        method: "redraw",
+        error: trace.error,
+        error_message: trace.errorMessage,
+        reduced: trace.reduced,
+        elements: trace.elements,
+        browser_error: browserError,
+      }),
     };
   }
   return {
@@ -108,6 +115,7 @@ export async function takeScreenshot(options: {
       method: "none",
       reason: result.reason,
       error: trace.error,
+      error_message: trace.errorMessage,
       elements: trace.elements,
       browser_error: browserError,
     }),

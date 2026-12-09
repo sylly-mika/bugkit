@@ -1,6 +1,7 @@
 import { getFontEmbedCSS, toPng } from "html-to-image";
 import type { CaptureRecord } from "./payload.js";
 import { imageAllowed, LAUNCHER_ATTRIBUTE } from "./pictureRules.js";
+import { scrubText } from "./scrub.js";
 
 export const CAPTURE_TIMEOUT_MS = 15_000;
 export const CAPTURE_NODE_CAP = 3_000;
@@ -11,7 +12,7 @@ export type CaptureResult = (
   | { ok: false; reason: "too-many-nodes" | "timed-out" | "failed" | "skipped" }
 ) & { record?: CaptureRecord };
 
-export type CaptureTrace = { elements?: number; error?: string };
+export type CaptureTrace = { elements?: number; error?: string; errorMessage?: string; reduced?: boolean };
 
 export type CaptureOptions = {
   root?: HTMLElement;
@@ -45,7 +46,7 @@ export type CaptureOptions = {
  * that differs between dev (MinIO on its own port) and prod (a Spaces host).
  * The caller knows which origins those are; this module does not.
  */
-function captureFilter(allowedOrigins: string[], dropped: Set<Element>) {
+function captureFilter(allowedOrigins: string[], dropped: Set<Element>, images: boolean) {
   return (node: HTMLElement): boolean => {
     if (node instanceof Element && (node.hasAttribute(LAUNCHER_ATTRIBUTE) || dropped.has(node))) {
       return false;
@@ -53,6 +54,15 @@ function captureFilter(allowedOrigins: string[], dropped: Set<Element>) {
 
     if (!(node instanceof HTMLImageElement)) {
       return true;
+    }
+
+    if (!images) {
+      return false;
+    }
+
+    // WHY: html-to-image fetches img.src, and an img without a src attribute (a ProseMirror separator, say) resolves to the page URL; the fetch returns HTML that the browser cannot decode, which rejects the whole redraw.
+    if (!node.getAttribute("src")) {
+      return false;
     }
 
     return imageAllowed(node, allowedOrigins);
@@ -347,6 +357,29 @@ function errorName(error: unknown): string {
   return "unknown";
 }
 
+/** WHY: the first error is the one that made the picture need a reduced attempt; later ones are its echoes. */
+function noteError(trace: CaptureTrace | undefined, error: unknown): void {
+  if (!trace || trace.error !== undefined) return;
+  trace.error = errorName(error);
+  if (error instanceof Error && error.message) {
+    trace.errorMessage = scrubText(error.message.replace(/\?\S*/g, ""), { limit: 200 });
+  }
+}
+
+type RedrawAttempt = { fonts: boolean; images: boolean };
+
+/**
+ * WHY: html-to-image does not say which element threw, so a retry cannot leave
+ * out just that one. The last attempt drops every image instead, which still
+ * yields the page's text and boxes rather than no picture at all.
+ */
+function redrawAttempts(hasFonts: boolean): RedrawAttempt[] {
+  const attempts: RedrawAttempt[] = [{ fonts: hasFonts, images: true }];
+  if (hasFonts) attempts.push({ fonts: false, images: true });
+  attempts.push({ fonts: false, images: false });
+  return attempts;
+}
+
 export async function capturePage(options: CaptureOptions = {}): Promise<CaptureResult> {
   const root = options.root ?? document.body;
   const nodeCap = options.nodeCap ?? CAPTURE_NODE_LIMIT;
@@ -382,6 +415,7 @@ export async function capturePage(options: CaptureOptions = {}): Promise<Capture
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let abandoned = false;
 
   const timeout = new Promise<CaptureResult>((resolve) => {
     timer = setTimeout(() => resolve({ ok: false, reason: "timed-out" }), timeoutMs);
@@ -391,48 +425,68 @@ export async function capturePage(options: CaptureOptions = {}): Promise<Capture
     captureFonts ? pageFontCSS() : Promise.resolve(null),
     borders.css,
   ])
-    .then(([fonts, borderCSS]) => {
-      const fontEmbedCSS = [fonts, scrolled.css, borderCSS].filter(Boolean).join("\n");
+    .then(async ([fonts, borderCSS]) => {
       const framing = framed ? viewportFraming(root) : null;
       if (framing && bare) {
         framing.style.marginTop = "0px";
         framing.style.marginLeft = "0px";
       }
-      return toPng(root, {
-        // Deliberately off. html-to-image appends `?<timestamp>` to EVERY resource
-        // URL when it is on, blob: included — and a blob URL with a query string
-        // does not resolve, so every image the panel serves through
-        // URL.createObjectURL comes back ERR_FILE_NOT_FOUND and lands on the
-        // placeholder below. That is the floor plan and every station pin icon on
-        // the plan editor: the one page whose whole content is an image.
-        cacheBust: false,
-        // Left to itself html-to-image renders at devicePixelRatio, so a long page
-        // on a 2x display rasterises to four times the pixels and sails past the
-        // backend's 5 MB PNG cap. A bug report needs legible, not retina.
-        pixelRatio: 1,
-        // WHY: a label set in the page's web font wraps differently in the browser's
-        // fallback face; the pass inlines the @font-face rules the page uses.
-        skipFonts: !fonts,
-        filter: captureFilter(allowedOrigins, plan.dropped),
-        // A single image that cannot be inlined leaves a transparent hole rather
-        // than rejecting the export, so a page with one broken asset still yields
-        // a usable screenshot.
-        imagePlaceholder:
-          "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
-        // A caller's own root is photographed whole; the page is framed.
-        ...(framing ?? {}),
-        ...(fontEmbedCSS ? { fontEmbedCSS } : {}),
-      });
+      const draw = (attempt: RedrawAttempt): Promise<string> => {
+        const fontEmbedCSS = [attempt.fonts ? fonts : null, scrolled.css, attempt.images ? borderCSS : null]
+          .filter(Boolean)
+          .join("\n");
+        return toPng(root, {
+          // Deliberately off. html-to-image appends `?<timestamp>` to EVERY resource
+          // URL when it is on, blob: included — and a blob URL with a query string
+          // does not resolve, so every image the panel serves through
+          // URL.createObjectURL comes back ERR_FILE_NOT_FOUND and lands on the
+          // placeholder below. That is the floor plan and every station pin icon on
+          // the plan editor: the one page whose whole content is an image.
+          cacheBust: false,
+          // Left to itself html-to-image renders at devicePixelRatio, so a long page
+          // on a 2x display rasterises to four times the pixels and sails past the
+          // backend's 5 MB PNG cap. A bug report needs legible, not retina.
+          pixelRatio: 1,
+          // WHY: a label set in the page's web font wraps differently in the browser's
+          // fallback face; the pass inlines the @font-face rules the page uses.
+          skipFonts: !attempt.fonts,
+          filter: captureFilter(allowedOrigins, plan.dropped, attempt.images),
+          // A single image that cannot be inlined leaves a transparent hole rather
+          // than rejecting the export, so a page with one broken asset still yields
+          // a usable screenshot.
+          imagePlaceholder:
+            "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+          // A caller's own root is photographed whole; the page is framed.
+          ...(framing ?? {}),
+          ...(fontEmbedCSS ? { fontEmbedCSS } : {}),
+        });
+      };
+
+      let failure: unknown;
+      const attempts = redrawAttempts(Boolean(fonts));
+      for (const [index, attempt] of attempts.entries()) {
+        if (abandoned) break;
+        try {
+          const dataUrl = await draw(attempt);
+          if (index > 0 && options.trace) options.trace.reduced = true;
+          return dataUrl;
+        } catch (error) {
+          failure ??= error;
+          noteError(options.trace, error);
+        }
+      }
+      throw failure;
     })
     .then((dataUrl): CaptureResult => ({ ok: true, dataUrl }))
     .catch((error): CaptureResult => {
-      if (options.trace) options.trace.error = errorName(error);
+      noteError(options.trace, error);
       return { ok: false, reason: "failed" };
     });
 
   try {
     return await Promise.race([capture, timeout]);
   } finally {
+    abandoned = true;
     clearTimeout(timer);
     scrolled.unmark();
     borders.unmark();

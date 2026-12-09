@@ -443,6 +443,7 @@ export function BugReportDialog(props: BugReportDialogProps) {
                     method: "chosen",
                     reason: previous?.reason,
                     error: previous?.error,
+                    error_message: previous?.error_message,
                     browser_error: previous?.browser_error,
                   }));
                 }}
