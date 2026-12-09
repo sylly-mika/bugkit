@@ -1105,6 +1105,63 @@ describe("BugReportButton", () => {
         expect(parseFloat(menu.style.top)).toBeGreaterThanOrEqual(0);
       });
 
+      it("moves with its launcher when the page scrolls, and stays open", async () => {
+        const user = userEvent.setup();
+        renderButton();
+        await user.click(screen.getByRole("button", { name: launcherName }));
+        await screen.findByRole("menu");
+
+        launcherBox = rectAt(1200, 220, 120, 36);
+        fireEvent.scroll(document);
+
+        const menu = screen.getByRole("menu");
+        expect(parseFloat(menu.style.top)).toBe(launcherBox.bottom + 4);
+        expect(menu.style.left).toBe(`${launcherBox.left}px`);
+      });
+
+      it("moves with its launcher when the window is resized, and stays open", async () => {
+        const user = userEvent.setup();
+        renderButton();
+        await user.click(screen.getByRole("button", { name: launcherName }));
+        await screen.findByRole("menu");
+
+        launcherBox = rectAt(600, 120, 120, 36);
+        fireEvent.resize(window);
+
+        const menu = screen.getByRole("menu");
+        expect(parseFloat(menu.style.top)).toBe(launcherBox.bottom + 4);
+        expect(menu.style.left).toBe(`${launcherBox.left}px`);
+      });
+
+      it("stays inside the window when its launcher scrolls out of view, and stays open", async () => {
+        const user = userEvent.setup();
+        renderButton();
+        await user.click(screen.getByRole("button", { name: launcherName }));
+        await screen.findByRole("menu");
+
+        launcherBox = rectAt(1200, -1200, 120, 36);
+        fireEvent.scroll(document);
+
+        const menu = screen.getByRole("menu");
+        expect(parseFloat(menu.style.top)).toBeGreaterThanOrEqual(0);
+        expect(parseFloat(menu.style.top) + MENU_SIZE.height).toBeLessThanOrEqual(VIEWPORT.height);
+      });
+
+      it("leaves the menu where it is when a box that does not hold the launcher scrolls", async () => {
+        const user = userEvent.setup();
+        renderButton();
+        await user.click(screen.getByRole("button", { name: launcherName }));
+        const top = screen.getByRole("menu").style.top;
+
+        launcherBox = rectAt(1200, 300, 120, 36);
+        const box = document.createElement("div");
+        document.body.append(box);
+        fireEvent.scroll(box);
+
+        expect(screen.getByRole("menu").style.top).toBe(top);
+        box.remove();
+      });
+
       it("stays open when the pointer goes down on one of its items", async () => {
         const user = userEvent.setup();
         renderButton();
