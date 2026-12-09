@@ -296,7 +296,11 @@ frame. If the browser refuses, does not answer within a minute, or gives a
 frame that cannot be used, the page redraw is taken instead; the report's
 `capture` record names the method and the browser's error. The page redraw
 draws what is on screen: it waits up to 15 seconds, and past 3000 elements
-it drops off-screen boxes, past 20000 it gives no picture.
+it drops off-screen boxes, past 20000 it gives no picture. When a redraw
+attempt throws, it is tried again without web fonts, then without images and
+border images; the `capture` record then carries the first error's `error`
+name and `error_message`, and `reduced: true` when a reduced attempt made the
+picture.
 
 ## Style the dialog
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.13.1
+
+- npm: the page redraw no longer fails on a page with a task panel open: an
+  image with no source (the editor's separator) is left out of the picture.
+- npm: when a redraw attempt throws, the redraw is tried again with web fonts
+  left out, then with images and border images left out too, so one bad
+  element no longer costs the whole picture.
+- npm: the report's `capture` record carries the redraw's `error` name and
+  `error_message` (at most 200 characters, scrubbed), and `reduced` when a
+  reduced attempt made the picture.
+- Nothing is removed.
+
 ## v0.13.0
 
 - npm: BugReportButton takes browserCapture (default false): the screenshot

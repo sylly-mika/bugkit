@@ -688,4 +688,28 @@ describe("capturePage", () => {
     await expect(pending).resolves.toEqual({ ok: true, dataUrl: "data:image/png;base64,AAAA" });
     vi.useRealTimers();
   });
+
+  it("leaves out an image with no src rather than letting html-to-image fetch the page for it", async () => {
+    toPngMock.mockResolvedValue("data:image/png;base64,AAAA");
+    await capturePage();
+
+    const filter = toPngMock.mock.calls[0][1]?.filter;
+    const separator = document.createElement("img");
+
+    expect(filter!(separator)).toBe(false);
+  });
+
+  it("redraws without images when the first redraw throws, and marks the capture reduced", async () => {
+    toPngMock
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce("data:image/png;base64,AAAA");
+    const trace: CaptureTrace = {};
+
+    await expect(capturePage({ trace })).resolves.toEqual({ ok: true, dataUrl: "data:image/png;base64,AAAA" });
+
+    expect(toPngMock).toHaveBeenCalledTimes(2);
+    expect(trace).toEqual(expect.objectContaining({ error: "Error", errorMessage: "boom", reduced: true }));
+    const filter = toPngMock.mock.calls[1][1]?.filter;
+    expect(filter!(document.createElement("img"))).toBe(false);
+  });
 });
