@@ -1111,7 +1111,7 @@ describe("BugReportButton", () => {
         await user.click(screen.getByRole("button", { name: launcherName }));
         await screen.findByRole("menu");
 
-        launcherBox = rectAt(1200, 220, 120, 36);
+        launcherBox = rectAt(600, 220, 120, 36);
         fireEvent.scroll(document);
 
         const menu = screen.getByRole("menu");
