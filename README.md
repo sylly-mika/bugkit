@@ -272,8 +272,8 @@ ways to take the screenshot; the screenshot is not taken until one is chosen:
   page is arranged (S is ignored while typing in a field).
 - **Send without screenshot** opens the dialog with no screenshot.
 
-Escape, Tab or a click outside closes the menu; Arrow keys, Home and End move
-between its items. A host that closes its own layer on Escape at the `document`
+Escape, Tab or a click outside closes the menu; a scroll or resize moves it with
+its button. Arrow keys, Home and End move between its items. A host that closes its own layer on Escape at the `document`
 should skip events whose `defaultPrevented` is true. Escape or Cancel screenshot
 stops a countdown or a key-press wait. The menu and the hint bar are left out of the screenshot, and an inner
 element that is scrolled is captured scrolled. Text placed directly inside a

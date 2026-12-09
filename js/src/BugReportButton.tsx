@@ -377,10 +377,13 @@ export function BugReportButton(props: BugReportButtonProps) {
     };
   }, [pending]);
 
+  // WHY: a later place, from a scroll, must not take focus from the item the reporter has reached, so focus follows the first place only.
+  const placed = menuPlace !== null;
+
   // The menu renders hidden until it has a place, so it is measured and placed before the first item takes focus.
   useLayoutEffect(() => {
     if (!menuOpen || !menu.current || !launcher.current) return;
-    if (menuPlace === null) {
+    if (!placed) {
       setMenuPlace(
         placeMenu(launcher.current.getBoundingClientRect(), menu.current.getBoundingClientRect(), {
           width: window.innerWidth,
@@ -390,7 +393,7 @@ export function BugReportButton(props: BugReportButtonProps) {
       return;
     }
     menu.current.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
-  }, [menuOpen, menuPlace]);
+  }, [menuOpen, placed]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -403,14 +406,28 @@ export function BugReportButton(props: BugReportButtonProps) {
     return () => document.removeEventListener("mousedown", onPointer);
   }, [menuOpen]);
 
-  // The place is in viewport coordinates, so a page that moves under an open menu closes it.
+  // WHY: the place is in viewport coordinates, so an open menu is placed again when the window or the page under it moves, and stays open.
   useEffect(() => {
     if (!menuOpen) return;
-    window.addEventListener("resize", closeMenu);
-    window.addEventListener("scroll", closeMenu, true);
+    const placeAgain = () => {
+      if (!menu.current || !launcher.current) return;
+      setMenuPlace(
+        placeMenu(launcher.current.getBoundingClientRect(), menu.current.getBoundingClientRect(), {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        }),
+      );
+    };
+    // WHY: a scroll inside a box that does not hold the launcher leaves the launcher where it was, so the menu stays where it is.
+    const onScroll = (event: Event) => {
+      if (!(event.target as Node).contains(launcher.current)) return;
+      placeAgain();
+    };
+    window.addEventListener("resize", placeAgain);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
-      window.removeEventListener("resize", closeMenu);
-      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("resize", placeAgain);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [menuOpen]);
 

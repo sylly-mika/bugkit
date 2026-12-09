@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.13.2
+
+- npm: the screenshot menu no longer closes when the page scrolls or resizes.
+  It moves with its button and stays inside the window, even when the button
+  has scrolled out of view, so a menu opened from a focused editor stays open
+  while the editor scrolls the page.
+- npm: a scroll inside an unrelated box leaves the menu where it is. The menu
+  still closes on Escape, Tab, a click outside and a choice.
+- Nothing is removed.
+
 ## v0.13.1
 
 - npm: the page redraw no longer fails on a page with a task panel open: an
