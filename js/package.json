@@ -1,6 +1,6 @@
 {
   "name": "@sylly-mika/bugkit",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "description": "Bug report button, dialog and screenshot capture for React apps that send reports through bugkit's Go handler.",
   "license": "MIT",
   "type": "module",
