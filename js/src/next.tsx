@@ -38,9 +38,15 @@ export function BugReport({
   const submit = async (form: FormData): Promise<BugReportResult> => {
     const resolvedInit = typeof init === "function" ? await init() : (init ?? {});
     const response = await fetch(endpoint, { ...resolvedInit, method: "POST", body: form });
-    const body = (await response.json().catch(() => null)) as { id?: string; number?: number; detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as
+      | { id?: string; number?: number; follow_url?: unknown; detail?: unknown }
+      | null;
     if (response.ok && body) {
-      return { id: body.id as string, number: body.number as number };
+      const result: BugReportResult = { id: body.id as string, number: body.number as number };
+      if (typeof body.follow_url === "string" && body.follow_url !== "") {
+        result.follow_url = body.follow_url;
+      }
+      return result;
     }
     const detail = body?.detail;
     throw new Error(typeof detail === "string" && detail !== "" ? detail : `HTTP ${response.status}`);

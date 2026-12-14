@@ -14,7 +14,7 @@ export const SUMMARY_LIMIT = 200;
 export type BugReportContext = { area: string; version: string; requestId?: string };
 
 /** The 201 body of the intake route (I1). */
-export type BugReportResult = { id: string; number: number };
+export type BugReportResult = { id: string; number: number; follow_url?: string };
 
 export type BugReportSubmit = (form: FormData) => Promise<BugReportResult>;
 
@@ -26,6 +26,7 @@ export type ReportedIssue = {
   reporter_name: string | null;
   reported_at: string;
   updated_at: string;
+  follow_url?: string;
 };
 
 export type ReportedIssuesPage = {

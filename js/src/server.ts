@@ -277,11 +277,17 @@ async function relay(options: BugReportRouteOptions, body: FormData): Promise<Re
   throw upstreamRefusal(upstream.status, upstream.headers.get("retry-after"));
 }
 
-async function filedResult(response: Response): Promise<{ id: string; number: unknown } | null> {
+type FiledResult = { id: string; number: unknown; follow_url?: string };
+
+async function filedResult(response: Response): Promise<FiledResult | null> {
   try {
-    const body = (await response.json()) as { id?: unknown; number?: unknown } | null;
+    const body = (await response.json()) as { id?: unknown; number?: unknown; follow_url?: unknown } | null;
     if (typeof body?.id === "string" && body.id !== "") {
-      return { id: body.id, number: body.number };
+      const filed: FiledResult = { id: body.id, number: body.number };
+      if (typeof body.follow_url === "string" && body.follow_url !== "") {
+        filed.follow_url = body.follow_url;
+      }
+      return filed;
     }
     return null;
   } catch {

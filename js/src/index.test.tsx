@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { toPng } from "html-to-image";
-import { vi } from "vitest";
+import { expectTypeOf, vi } from "vitest";
 import * as kit from "./index.js";
 import type {
   BugReportButtonProps,
@@ -10,6 +10,7 @@ import type {
   BugReportLabels,
   BugReportResult,
   BugReportSubmit,
+  ReportedIssue,
 } from "./index.js";
 
 vi.mock("html-to-image", () => ({ toPng: vi.fn() }));
@@ -54,5 +55,10 @@ describe("package entry", () => {
     expect(form).toBeInstanceOf(FormData);
     expect(form.get("description")).toBe("Save fails");
     expect(form.get("area")).toBe("/tasks/7");
+  });
+
+  it("types the follow link as an optional string on the result and on a reported issue", () => {
+    expectTypeOf<BugReportResult>().toEqualTypeOf<{ id: string; number: number; follow_url?: string }>();
+    expectTypeOf<ReportedIssue["follow_url"]>().toEqualTypeOf<string | undefined>();
   });
 });
