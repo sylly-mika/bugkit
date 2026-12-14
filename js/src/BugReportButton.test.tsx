@@ -31,6 +31,7 @@ function renderButton(children?: ReactNode) {
 }
 
 const launcherName = `${defaultLabels.buttonLabel}, ${defaultLabels.buttonMenuHint}`;
+const FOLLOW = `https://tasks.example.com/follow/rf_${"a".repeat(43)}`;
 
 // The launcher opens the menu; "Screenshot now" is the item that takes the shot at once.
 async function shootNow(user: ReturnType<typeof userEvent.setup>) {
@@ -616,6 +617,56 @@ describe("BugReportButton", () => {
       expect(screen.getByText("The report number is #141.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: defaultLabels.close })).toBeInTheDocument();
       expect(screen.queryByText(noticeText, { selector: noticeSelector })).toBeNull();
+    });
+
+    it("keeps the sent view with its follow link under the default notice, and adds no notice", async () => {
+      const user = userEvent.setup();
+      render(
+        <BugReportButton
+          submit={vi.fn().mockResolvedValue({ id: "0190d1c2-0000-7000-8000-000000000141", number: 141, follow_url: FOLLOW })}
+          getContext={getContext}
+          diagnostics={() => []}
+        />,
+      );
+
+      await sendReport(user);
+
+      const link = await screen.findByRole("link", { name: "Follow this report" });
+      expect(link.getAttribute("href") === FOLLOW, "the link's href is not the follow link (<redacted>)").toBe(true);
+      expect(link).toHaveAccessibleDescription("Opens in a new window.");
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByText("The report number is #141.")).toBeInTheDocument();
+      expect(screen.queryByText(noticeText, { selector: noticeSelector })).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: defaultLabels.close }));
+
+      expect(screen.queryByRole("dialog") === null, "the dialog is still open").toBe(true);
+      expect(screen.queryByText(noticeText, { selector: noticeSelector })).toBeNull();
+    });
+
+    it("hands onSent the number and the follow link, and keeps the sent view", async () => {
+      const user = userEvent.setup();
+      const onSent = vi.fn();
+      render(
+        <BugReportButton
+          submit={vi.fn().mockResolvedValue({ id: "0190d1c2-0000-7000-8000-000000000141", number: 141, follow_url: FOLLOW })}
+          getContext={getContext}
+          diagnostics={() => []}
+          onSent={onSent}
+        />,
+      );
+
+      await sendReport(user);
+
+      await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+      const sentWith = onSent.mock.calls[0][0];
+      expect(Object.keys(sentWith)).toEqual(["number", "follow_url"]);
+      expect(sentWith.number).toBe(141);
+      expect(sentWith.follow_url === FOLLOW, "onSent got another follow link (<redacted>)").toBe(true);
+      expect(
+        (await screen.findByRole("link", { name: "Follow this report" })).getAttribute("href") === FOLLOW,
+        "the link's href is not the follow link (<redacted>)",
+      ).toBe(true);
     });
   });
 

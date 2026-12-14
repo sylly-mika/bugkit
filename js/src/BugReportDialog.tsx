@@ -6,6 +6,7 @@ import {
   BUG_KINDS,
   SUMMARY_LIMIT,
   buildBugReportForm,
+  followHref,
   reportAsText,
   type BugImpact,
   type BugKind,
@@ -40,9 +41,9 @@ export type BugReportDialogProps = {
   onRetake?: (mode: RetakeMode, draft: Draft) => void;
   /** The draft to start from, in place of the saved one. */
   initialDraft?: Draft;
-  /** Called with the number once the server has filed the report. */
-  onSent?: (result: { number: number }) => void;
-  /** After a send: "dialog" shows the sent view here (default); "notice" closes the dialog at once. */
+  /** Called once the server has filed the report, with its number and, when the dialog shows one, the follow link. */
+  onSent?: (result: { number: number; follow_url?: string }) => void;
+  /** After a send: "dialog" shows the sent view here (default); "notice" closes the dialog at once. A result with a follow link always shows the sent view, with its "Follow this report" link. */
   confirmation?: BugReportConfirmation;
 };
 
@@ -53,7 +54,7 @@ export type BugReportConfirmation = "dialog" | "notice";
 type Phase =
   | { name: "editing" }
   | { name: "sending" }
-  | { name: "sent"; number: number }
+  | { name: "sent"; number: number; followUrl: string | null }
   | { name: "failed"; payload: BugReportPayload; detail: string | null };
 
 type CopyState = "idle" | "copied" | "manual";
@@ -67,6 +68,7 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const TITLE_ID = "bug-report-title";
+const FOLLOW_NOTE_ID = "bug-report-follow-note";
 const KIND_ID = "bug-report-kind-label";
 const SUMMARY_ID = "bug-report-summary";
 const DESCRIPTION_ID = "bug-report-description";
@@ -324,12 +326,14 @@ export function BugReportDialog(props: BugReportDialogProps) {
       const result: BugReportResult = await submit(buildBugReportForm(payload));
       clearDraft();
       setDraftSaved(false);
-      onSent?.({ number: result.number });
-      if (confirmation === "notice") {
+      const followUrl = followHref(result.follow_url);
+      onSent?.(followUrl === null ? { number: result.number } : { number: result.number, follow_url: followUrl });
+      // WHY: a follow link must stay on screen until the reporter closes it; a notice fades within seconds.
+      if (confirmation === "notice" && followUrl === null) {
         onClose();
         return;
       }
-      setPhase({ name: "sent", number: result.number });
+      setPhase({ name: "sent", number: result.number, followUrl });
     } catch (error) {
       // WHY: keep the server's sentence too; "not configured" and "try again" need different actions.
       setPhase({
@@ -424,6 +428,22 @@ export function BugReportDialog(props: BugReportDialogProps) {
               <p>{formatFiled(labels.filed, phase.number)}</p>
               {oversize ? <p {...partProps(classNames, "muted")}>{labels.screenshotTooLarge}</p> : null}
             </div>
+            {phase.followUrl === null ? null : (
+              <p>
+                <a
+                  {...partProps(classNames, "link")}
+                  href={phase.followUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-describedby={FOLLOW_NOTE_ID}
+                >
+                  {labels.followReport}
+                </a>{" "}
+                <span id={FOLLOW_NOTE_ID} {...partProps(classNames, "muted")}>
+                  {labels.followReportNote}
+                </span>
+              </p>
+            )}
             <div {...partProps(classNames, "actions")}>
               <button type="button" {...partProps(classNames, "primary-button")} onClick={onClose}>
                 {labels.close}

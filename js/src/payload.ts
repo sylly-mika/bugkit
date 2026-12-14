@@ -18,6 +18,18 @@ export type BugReportResult = { id: string; number: number; follow_url?: string 
 
 export type BugReportSubmit = (form: FormData) => Promise<BugReportResult>;
 
+/** The follow link as an href: an absolute http or https address, or null. */
+export function followHref(value: unknown): string | null {
+  if (typeof value !== "string" || value === "") return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+}
+
 export type ReportedIssue = {
   number: number;
   title: string;

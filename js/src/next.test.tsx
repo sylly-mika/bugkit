@@ -83,6 +83,24 @@ describe("BugReport", () => {
     expect(await screen.findByText("An area is required.")).toBeInTheDocument();
   });
 
+  it("keeps the sent view with the follow link the route answers with", async () => {
+    const user = userEvent.setup();
+    const follow = `https://tasks.example.com/follow/rf_${"b".repeat(43)}`;
+    vi.stubGlobal("fetch", vi.fn(async () => answer(201, { id: "a", number: 7, follow_url: follow })));
+
+    render(<BugReport />);
+    await fileAReport(user);
+
+    const link = await screen.findByRole("link", { name: "Follow this report" });
+    expect(link.getAttribute("href") === follow, "the link's href is not the follow link (<redacted>)").toBe(true);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(screen.getByText("The report number is #7.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Report sent. Its number is #7.", { selector: '[data-bugkit="notice-text"]' }),
+    ).toBeNull();
+  });
+
   it("lists the reports through reportsEndpoint with init, and shows a failed list", async () => {
     const user = userEvent.setup();
     const report = {

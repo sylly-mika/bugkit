@@ -122,6 +122,10 @@ export type BugReportLabels = {
   reportsNext?: string;
   /** `{page}` and `{pages}` are replaced, e.g. "Page 2 of 5". */
   reportsPage?: string;
+  // WHY: optional so a v0.13.2 label literal still compiles; mergeLabels fills them from defaultLabels.
+  followReport?: string;
+  followReportNote?: string;
+  reportsOpen?: string;
 };
 
 /** `BugReportLabels` with every key present, as the components read them. */
@@ -258,6 +262,9 @@ export const defaultLabels: ResolvedBugReportLabels = {
   reportsPrevious: "Previous",
   reportsNext: "Next",
   reportsPage: "Page {page} of {pages}",
+  followReport: "Follow this report",
+  followReportNote: "Opens in a new window.",
+  reportsOpen: "Open report",
 };
 
 /** The app's strings over the English defaults. An explicit `undefined` keeps the default. */

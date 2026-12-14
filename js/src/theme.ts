@@ -53,6 +53,7 @@ export const BUG_REPORT_PARTS = [
   "reports-table",
   "reports-status",
   "reports-pager",
+  "link",
 ] as const;
 
 export type BugReportPart = (typeof BUG_REPORT_PARTS)[number];
@@ -431,6 +432,13 @@ export const BUGKIT_CSS = `@layer theme, base, bugkit, components, utilities;
   :where([data-bugkit="muted"]) {
     color: var(--color-muted-foreground, #666666);
     font-size: var(--font-sm, 13px);
+  }
+  /* WHY: Tailwind's preflight strips a link's colour and underline; this layer sits above it, so the follow link still reads as a link. */
+  :where([data-bugkit="link"]) {
+    color: var(--color-primary, #171717);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
   :where([data-bugkit="counter"]) {
     align-self: flex-end;

@@ -81,9 +81,9 @@ export type BugReportButtonProps = {
   technicalDetails?: boolean;
   /** Pressing the button opens a menu of the ways to take the screenshot: now, after 3 seconds, on a key press, or none (default true). false takes the screenshot at once. */
   screenshotModes?: boolean;
-  /** Called with the number after a report is sent; with it set, bugkit shows no notice of its own. */
-  onSent?: (result: { number: number }) => void;
-  /** After a send: "notice" (default) closes the dialog and shows a notice for a few seconds; "dialog" keeps the sent view in the dialog. */
+  /** Called with the number, and the follow link when there is one, after a report is sent; with it set, bugkit shows no notice of its own. */
+  onSent?: (result: { number: number; follow_url?: string }) => void;
+  /** After a send: "notice" (default) closes the dialog and shows a notice for a few seconds; "dialog" keeps the sent view in the dialog. A result with a follow link always keeps the sent view, with its "Follow this report" link. */
   confirmation?: BugReportConfirmation;
   /** Lists the site's reports: with it set and the menu on, the menu gets a "Reported issues" item that opens a read-only, paged list. */
   listReports?: ReportedIssuesList;
@@ -306,9 +306,15 @@ export function BugReportButton(props: BugReportButtonProps) {
     onOpenChange?.(false);
   }
 
-  function sent(result: { number: number }) {
-    if (onSent) onSent(result);
-    else if (confirmation === "notice") setNotice({ id: ++noticeIds.current, number: result.number });
+  function sent(result: { number: number; follow_url?: string }) {
+    if (onSent) {
+      onSent(result);
+      return;
+    }
+    // WHY: with a follow link the dialog keeps its sent view open; a notice as well would confirm the send twice.
+    if (confirmation === "notice" && result.follow_url === undefined) {
+      setNotice({ id: ++noticeIds.current, number: result.number });
+    }
   }
 
   function cancelWait() {

@@ -7,6 +7,7 @@ import { reportAsText } from "./payload.js";
 import type { BugReportContext, BugReportEnvironment } from "./payload.js";
 
 const DRAFT_KEY = "bugkit:draft:v1";
+const FOLLOW = `https://tasks.example.com/follow/rf_${"a".repeat(43)}`;
 
 // Every label is its own key, so an assertion names the string it means. The
 // one template that interpolates has to stay a template, and the counter has to
@@ -388,6 +389,85 @@ describe("BugReportDialog", () => {
 
     expect(await screen.findByText("issue 141")).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  async function sendFor(followUrl: string | undefined, overrides: Partial<Parameters<typeof BugReportDialog>[0]> = {}) {
+    const user = userEvent.setup();
+    const onSent = vi.fn();
+    const id = "0190d1c2-0000-7000-8000-000000000141";
+    const result = followUrl === undefined ? { id, number: 141 } : { id, number: 141, follow_url: followUrl };
+    const view = renderDialog({ submit: vi.fn().mockResolvedValue(result), onSent, ...overrides });
+    await user.type(screen.getByLabelText("summaryLabel"), "Export");
+    await user.click(screen.getByRole("button", { name: "bug.send" }));
+    return { ...view, onSent };
+  }
+
+  it("links the follow URL in a new window, described by its note", async () => {
+    await sendFor(FOLLOW, { classNames: { link: "app-link" } });
+
+    const link = await screen.findByRole("link", { name: "followReport" });
+    expect(link.getAttribute("href") === FOLLOW, "the link's href is not the follow link (<redacted>)").toBe(true);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link).toHaveAccessibleDescription("followReportNote");
+    expect(link).toHaveClass("app-link");
+    expect(link.closest('[role="status"]') === null, "the link sits inside the status region").toBe(true);
+    expect(screen.getByText("issue 141")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "close" })).toBeInTheDocument();
+  });
+
+  it.each<{ name: string; follow_url: string; href: string | null }>([
+    { name: "https", follow_url: FOLLOW, href: FOLLOW },
+    { name: "http", follow_url: "http://localhost:8080/follow/rf_x", href: "http://localhost:8080/follow/rf_x" },
+    { name: "javascript", follow_url: "javascript:alert(1)", href: null },
+    { name: "a relative path", follow_url: "/follow/rf_x", href: null },
+    { name: "ftp", follow_url: "ftp://tasks.example.com/follow/rf_x", href: null },
+    { name: "data", follow_url: "data:text/html,hi", href: null },
+    { name: "an empty string", follow_url: "", href: null },
+  ])("shows a follow link only for an http or https address: $name", async ({ follow_url, href }) => {
+    await sendFor(follow_url);
+
+    await screen.findByText("issue 141");
+    if (href === null) {
+      expect(screen.queryByRole("link")).toBeNull();
+    } else {
+      expect(
+        screen.getByRole("link", { name: "followReport" }).getAttribute("href") === href,
+        "the link's href is not the follow link (<redacted>)",
+      ).toBe(true);
+    }
+  });
+
+  it.each<{ name: string; follow_url: string | undefined; kept: boolean }>([
+    { name: "link", follow_url: FOLLOW, kept: true },
+    { name: "none", follow_url: undefined, kept: false },
+    { name: "unsafe", follow_url: "javascript:alert(1)", kept: false },
+  ])("under confirmation notice, keeps the sent view open only with a follow link: $name", async ({ follow_url, kept }) => {
+    const { onClose } = await sendFor(follow_url, { confirmation: "notice" });
+
+    if (kept) {
+      await screen.findByRole("link", { name: "followReport" });
+      expect(screen.getByText("issue 141")).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText("issue 141")).toBeNull();
+      expect(screen.queryByRole("link")).toBeNull();
+    }
+  });
+
+  it.each<{ name: string; follow_url: string | undefined; expected: { number: number; follow_url?: string } }>([
+    { name: "link", follow_url: FOLLOW, expected: { number: 141, follow_url: FOLLOW } },
+    { name: "none", follow_url: undefined, expected: { number: 141 } },
+    { name: "unsafe", follow_url: "javascript:alert(1)", expected: { number: 141 } },
+  ])("hands onSent the follow link only when the dialog shows it: $name", async ({ follow_url, expected }) => {
+    const { onSent } = await sendFor(follow_url);
+
+    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+    const sentWith = onSent.mock.calls[0][0];
+    expect(Object.keys(sentWith)).toEqual(Object.keys(expected));
+    expect(sentWith.number).toBe(141);
+    expect(sentWith.follow_url === expected.follow_url, "onSent got another follow link (<redacted>)").toBe(true);
   });
 
   // jsdom paints nothing, but it does run the handlers — and the handlers are
