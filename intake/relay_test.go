@@ -90,8 +90,6 @@ func detailOf(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return p.Detail
 }
 
-// testFollowURL is a follow link in the shape the intake sends. No test prints
-// it: a failure message says <redacted> in its place.
 func testFollowURL() string { return "https://tasks.example.test/follow/rf_" + strings.Repeat("f", 43) }
 
 var followBody = `{"id":"0192f0c4-0000-7000-8000-000000000001","number":7,"follow_url":"` + testFollowURL() + `"}`
@@ -295,5 +293,58 @@ func TestRelayListPassesTheFollowURLOnlyWhenSent(t *testing.T) {
 	}
 	if got, ok := page.Data[1]["follow_url"]; ok {
 		t.Fatalf("second row follow_url = %s, want no key", got)
+	}
+}
+
+func TestRelayDropsANonStringFollowURL(t *testing.T) {
+	f, url := newFakeIntake(t)
+	f.respond = func(w http.ResponseWriter, _ *http.Request, _ gotRequest) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"id":"0192f0c4-0000-7000-8000-000000000001","number":7,"follow_url":42}`)
+	}
+	var logBuf bytes.Buffer
+	rec := postBrowserForm(t, url, &logBuf)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("submit status = %d, want 201; body %s", rec.Code, rec.Body.String())
+	}
+	if rec.Body.String() != defaultBody+"\n" {
+		t.Fatalf("submit body = %s, want %s", rec.Body.String(), defaultBody)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"data":[{"number":12,"title":"Login fails","status":"Done","status_category":"done","reporter_name":null,"reported_at":"2026-10-20T10:00:00Z","updated_at":"2026-10-21T10:00:00Z","follow_url":{"href":"x"}}],"meta":{"page":1,"per_page":20,"total":1,"total_pages":1}}`)
+	}))
+	defer srv.Close()
+
+	h := bugkit.ListHandler(bugkit.ListConfig{
+		Lister: intake.New(srv.URL+intakePath, testKey()),
+		Who: func(*http.Request) (bugkit.Reporter, bool) {
+			return bugkit.Reporter{ID: "u-7"}, true
+		},
+	})
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/?page=1", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status = %d, want 200; body %s", rec.Code, rec.Body.String())
+	}
+	var page struct {
+		Data []map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatalf("body is not a report page: %v", err)
+	}
+	if len(page.Data) != 1 {
+		t.Fatalf("rows = %d, want 1", len(page.Data))
+	}
+	if got := string(page.Data[0]["title"]); got != `"Login fails"` {
+		t.Fatalf("row title = %s, want %q", got, "Login fails")
+	}
+	if got, ok := page.Data[0]["follow_url"]; ok {
+		t.Fatalf("row follow_url = %s, want no key", got)
 	}
 }
