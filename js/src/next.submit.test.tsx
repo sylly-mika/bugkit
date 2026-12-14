@@ -4,7 +4,7 @@ import type { BugReportButtonProps } from "./BugReportButton.js";
 import type { BugReportResult } from "./payload.js";
 import { BugReport } from "./next.js";
 
-// WHY: until the dialog shows the link it reads only number, so the result is read from the submit BugReport hands its button.
+// WHY: the dialog renders only what it uses of the result, so the whole result is read from the submit BugReport hands its button.
 const button = vi.hoisted(() => ({ props: null as BugReportButtonProps | null }));
 
 vi.mock("./BugReportButton.js", () => ({

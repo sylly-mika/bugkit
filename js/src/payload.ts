@@ -13,7 +13,7 @@ export const SUMMARY_LIMIT = 200;
 /** What the app's getContext returns: the page, the build and, when it has one, the request id. */
 export type BugReportContext = { area: string; version: string; requestId?: string };
 
-/** The 201 body of the intake route (I1). */
+/** The 201 body of the intake route (I1), with the intake's follow link in follow_url when it sends one. */
 export type BugReportResult = { id: string; number: number; follow_url?: string };
 
 export type BugReportSubmit = (form: FormData) => Promise<BugReportResult>;
@@ -30,6 +30,7 @@ export function followHref(value: unknown): string | null {
   return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
 }
 
+/** One report in the intake's list, with the intake's follow link in follow_url when it sends one. */
 export type ReportedIssue = {
   number: number;
   title: string;
