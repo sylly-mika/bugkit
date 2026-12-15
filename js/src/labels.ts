@@ -126,6 +126,8 @@ export type BugReportLabels = {
   followReport?: string;
   followReportNote?: string;
   reportsOpen?: string;
+  networkFailed?: string;
+  shareTabNote?: string;
 };
 
 /** `BugReportLabels` with every key present, as the components read them. */
@@ -214,6 +216,7 @@ export const defaultLabels: ResolvedBugReportLabels = {
   screenshotInThreeSeconds: "Screenshot in 3 seconds",
   screenshotOnKeyPress: "Screenshot when I press S",
   sendWithoutScreenshot: "Send without screenshot",
+  shareTabNote: "Your browser will ask to share this tab. Allow it to take the screenshot.",
   uploadLabel: "Upload an image",
   uploadRejected: "Choose a PNG image no larger than 5 MB.",
   screenshotTooLarge: "The screenshot was over 5 MB, so the report was sent without it.",
@@ -243,7 +246,8 @@ export const defaultLabels: ResolvedBugReportLabels = {
   successTitle: "Thank you. Your report was sent.",
   filed: "The report number is #{number}. The team will look at it next.",
   sentNotice: "Report sent. Its number is #{number}. The team will look at it next.",
-  failureTitle: "The report could not be sent.",
+  failureTitle: "The report could not be sent. Your text is still here: send it again, or copy it.",
+  networkFailed: "The report couldn't get through. Check your internet connection, then send it again.",
   copyToClipboard: "Copy the report",
   copied: "Copied",
   copyManually:

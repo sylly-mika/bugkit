@@ -134,6 +134,9 @@ test.each<[string, string, string]>([
   ["sentNotice", formatFiled(defaultLabels.sentNotice, 42), "Report sent. Its number is #42. The team will look at it next."],
   ["copyManually", defaultLabels.copyManually, "Copying is blocked in this browser. Select the text below and copy it."],
   ["reportsEmpty", defaultLabels.reportsEmpty, "No reports yet. Reports you send show here with their status."],
+  ["failureTitle", defaultLabels.failureTitle, "The report could not be sent. Your text is still here: send it again, or copy it."],
+  ["networkFailed", defaultLabels.networkFailed, "The report couldn't get through. Check your internet connection, then send it again."],
+  ["shareTabNote", defaultLabels.shareTabNote, "Your browser will ask to share this tab. Allow it to take the screenshot."],
 ])("the default %s reads plainly", (_key, actual, expected) => {
   expect(actual).toBe(expected);
 });
