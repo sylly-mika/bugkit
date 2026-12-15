@@ -166,7 +166,7 @@ func TestRelayRefusedKeyIs503(t *testing.T) {
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", rec.Code)
 	}
-	const want = "Bug reporting is not configured on this server."
+	const want = "Reports can't be sent from here at the moment. Copy the report and try again later."
 	if got := detailOf(t, rec); got != want {
 		t.Fatalf("detail = %q, want %q", got, want)
 	}

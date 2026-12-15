@@ -103,7 +103,7 @@ func TestSinkError429RoundsTheWaitUp(t *testing.T) {
 }
 
 func TestSinkErrorKeyRefusalsAre503(t *testing.T) {
-	const want = "Bug reporting is not configured on this server."
+	const want = "Reports can't be sent from here at the moment. Copy the report and try again later."
 	for _, status := range []int{401, 403, 409} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			rec, _ := serveSinkFailure(t, &bugkit.SinkError{Status: status})

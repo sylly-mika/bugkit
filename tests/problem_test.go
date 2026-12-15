@@ -29,7 +29,7 @@ func TestProblemBodyShape(t *testing.T) {
 		"type":     "about:blank",
 		"title":    "Unauthorized",
 		"status":   float64(401),
-		"detail":   "Not authenticated.",
+		"detail":   "You are signed out. Sign in, then send the report again.",
 		"instance": "/api/v1/bug-reports",
 	}
 	if len(got) != len(want) {
