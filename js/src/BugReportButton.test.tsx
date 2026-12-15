@@ -1396,5 +1396,24 @@ describe("BugReportButton", () => {
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
       expect(getDisplayMedia).not.toHaveBeenCalled();
     });
+
+    it.each([[true], [false]])("shows the share-tab note in the menu only with browserCapture (%s)", async (on) => {
+      const user = userEvent.setup();
+      render(<BugReportButton submit={vi.fn()} getContext={getContext} diagnostics={() => []} browserCapture={on} />);
+
+      await user.click(screen.getByRole("button", { name: launcherName }));
+      const menu = await screen.findByRole("menu");
+
+      expect(within(menu).getAllByRole("menuitem")).toHaveLength(4);
+      if (on) {
+        expect(menu).toHaveAccessibleDescription(defaultLabels.shareTabNote);
+        expect(within(menu).getByText(defaultLabels.shareTabNote)).toBeVisible();
+        expect(getDisplayMedia).not.toHaveBeenCalled();
+      } else {
+        expect(menu).not.toHaveAttribute("aria-describedby");
+        expect(menu).not.toHaveAccessibleDescription();
+        expect(screen.queryByText(defaultLabels.shareTabNote)).toBeNull();
+      }
+    });
   });
 });

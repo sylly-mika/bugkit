@@ -98,6 +98,7 @@ function nextFrame(): Promise<void> {
 type ScreenshotChoice = "now" | "delay" | "key" | "send";
 
 const MENU_CHOICES: ScreenshotChoice[] = ["now", "delay", "key", "send"];
+const SHARE_NOTE_ID = "bug-report-share-note";
 
 function choiceLabel(labels: ResolvedBugReportLabels, choice: ScreenshotChoice): string {
   switch (choice) {
@@ -473,6 +474,7 @@ export function BugReportButton(props: BugReportButtonProps) {
               ref={menu}
               role="menu"
               aria-label={labels.buttonLabel}
+              aria-describedby={browserCapture ? SHARE_NOTE_ID : undefined}
               data-bugreport-launcher
               {...partProps(classNames, "screenshot-modes")}
               style={{
@@ -504,6 +506,12 @@ export function BugReportButton(props: BugReportButtonProps) {
                 >
                   {labels.reportedIssues}
                 </button>
+              ) : null}
+              {/* WHY: a menu may hold only menu items, so the note is hidden from the accessibility tree and read as the menu's description. */}
+              {browserCapture ? (
+                <p id={SHARE_NOTE_ID} aria-hidden="true" {...partProps(classNames, "muted")}>
+                  {labels.shareTabNote}
+                </p>
               ) : null}
             </div>,
             document.body,

@@ -256,10 +256,13 @@ Two labels are new in v0.10.0. `summaryOrDescriptionRequired` is shown under
 is the notice after a send; `{number}` in it becomes the number. A label set
 from v0.9.0 or earlier still works: a missing key takes the default.
 
-Three labels are new in v0.14.0. `followReport` is the text of the sent view's
+Five labels are new in v0.14.0. `followReport` is the text of the sent view's
 "Follow this report" link, `followReportNote` tells the reporter that the link
 opens in a new window, and `reportsOpen` is the text of the "Open report" link
-of the reported issues list. A label set from v0.13.2 or earlier still works.
+of the reported issues list. `networkFailed` is shown under `failureTitle` when
+a send fails with a `TypeError`, and `shareTabNote` is the line under the
+screenshot menu's items when `browserCapture` is on. A label set from v0.13.2
+or earlier still works.
 
 In v0.14.0 some English defaults read plainer; the keys stay the same.
 `saved` says what the tab keeps, `sentNotice` and `filed` say what happens

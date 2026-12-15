@@ -340,6 +340,11 @@ export const BUGKIT_CSS = `@layer theme, base, bugkit, components, utilities;
     border: 0;
     text-align: left;
   }
+  :where([data-bugkit="screenshot-modes"] > [data-bugkit="muted"]) {
+    max-width: 240px;
+    margin: 0px;
+    padding: 4px 16px;
+  }
   :where([data-bugkit="capture-hint"]) {
     position: fixed;
     bottom: 16px;
