@@ -10,7 +10,7 @@
   "dependencies": {
     "@sylly-mika/bugkit": "file:../../js/sylly-mika-bugkit-0.14.0.tgz",
     "@types/node": "26.6.5",
-    "next": "16.4.3",
+    "next": "16.4.6",
     "react": "19.2.7",
     "react-dom": "19.2.7"
   },
