@@ -733,12 +733,23 @@ error text and the reporter's `ID`.
 
 See `CHANGELOG.md` for every change.
 
-- **To v0.14.0:** no change needed. Old intakes send no `follow_url`, and
-  nothing changes. With an intake that sends one, the dialog stays open on its
-  sent view with the link, also when your `onSent` shows its own notice. Some
+- **To v0.14.0:** no code change needed, unless your code or tests match the
+  old words of a default label or a server sentence. Five labels are new and
+  optional: `followReport`, `followReportNote`, `reportsOpen`, `networkFailed`
+  and `shareTabNote`; a label set without them takes the defaults. Some
   English default texts changed: a label you pass keeps your text, and a test
-  that finds a default text by its words needs the new words. Change your
-  install URL as in [Install](#install).
+  that finds a default text by its words needs the new words. A result and a
+  reported issues row gain an optional follow link, `follow_url` (Go:
+  `FollowURL`). Old intakes send none, and nothing changes. With an intake
+  that sends one, the dialog stays open on its sent view with the link, also
+  when your `onSent` shows its own notice, and the row links to the report.
+  The servers' 401 and 503 `detail` sentences changed (see
+  [Errors and refusals](#errors-and-refusals)); `createBugReportRoute` takes
+  a summary without a description and refuses a report with neither with
+  `A summary or a description is required.`; and `BugReport` from `/next`
+  throws `The report could not be filed. Copy it and try again.` for a
+  refusal with no `detail`. A test or code that matches the old sentences
+  needs the new ones. Change your install URL as in [Install](#install).
 - **To v0.6.0:** no change needed. The new code is in the `./diagnostics`
   subpath and `allowedOrigins` is optional. Change your install URL as in
   [Install](#install).
