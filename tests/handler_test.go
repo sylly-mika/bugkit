@@ -98,8 +98,8 @@ func (s *fakeSink) Submit(ctx context.Context, who bugkit.Reporter, r bugkit.Rep
 	return s.res, s.err
 }
 
-func whoMiky(*http.Request) (bugkit.Reporter, bool) {
-	return bugkit.Reporter{ID: "u-1", Name: "Miky", Email: "miky@ino.lv"}, true
+func whoReporter(*http.Request) (bugkit.Reporter, bool) {
+	return bugkit.Reporter{ID: "u-1", Name: "Reporter", Email: "reporter@example.com"}, true
 }
 
 const (
@@ -145,7 +145,7 @@ func assertProblem(t *testing.T, rec *httptest.ResponseRecorder, status int, det
 
 func TestHandlerFilesAReport(t *testing.T) {
 	sink := newFakeSink()
-	cfg := bugkit.Config{Sink: sink, Who: whoMiky}
+	cfg := bugkit.Config{Sink: sink, Who: whoReporter}
 	fields := validParts()
 	fields["description"] = "  The plans list returns nothing after I pick a site.\n"
 	rec := post(t, cfg, fields, pngBytes)
@@ -184,7 +184,7 @@ func TestHandlerPassesKindAndSummary(t *testing.T) {
 	fields := validParts()
 	fields["kind"] = "feature"
 	fields["summary"] = "  Export the plan list \n"
-	rec := post(t, bugkit.Config{Sink: sink, Who: whoMiky}, fields, nil)
+	rec := post(t, bugkit.Config{Sink: sink, Who: whoReporter}, fields, nil)
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201\n%s", rec.Code, rec.Body.String())
@@ -202,7 +202,7 @@ func TestHandlerTakesAnOldReportAsABug(t *testing.T) {
 	emptyKind["kind"] = ""
 	for name, fields := range map[string]map[string]string{"no kind part": validParts(), "empty kind": emptyKind} {
 		sink := newFakeSink()
-		rec := post(t, bugkit.Config{Sink: sink, Who: whoMiky}, fields, nil)
+		rec := post(t, bugkit.Config{Sink: sink, Who: whoReporter}, fields, nil)
 
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("%s: status = %d, want 201\n%s", name, rec.Code, rec.Body.String())
@@ -223,12 +223,12 @@ func TestHandlerTakesTheReporterFromWho(t *testing.T) {
 	fields["reporter_email"] = "mallory@evil.test"
 	fields["user_agent"] = "FakeAgent/1"
 	fields["extra"] = "ignored"
-	rec := post(t, bugkit.Config{Sink: sink, Who: whoMiky}, fields, nil)
+	rec := post(t, bugkit.Config{Sink: sink, Who: whoReporter}, fields, nil)
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201\n%s", rec.Code, rec.Body.String())
 	}
-	if sink.who != (bugkit.Reporter{ID: "u-1", Name: "Miky", Email: "miky@ino.lv"}) {
+	if sink.who != (bugkit.Reporter{ID: "u-1", Name: "Reporter", Email: "reporter@example.com"}) {
 		t.Errorf("reporter = %+v, want the one Who returned", sink.who)
 	}
 	if sink.got.UserAgent != browserAgent {
@@ -239,7 +239,7 @@ func TestHandlerTakesTheReporterFromWho(t *testing.T) {
 func TestHandlerTruncatesTheUserAgent(t *testing.T) {
 	sink := newFakeSink()
 	body, ct := multipartBody(t, validParts(), nil)
-	rec := serve(bugkit.Config{Sink: sink, Who: whoMiky}, body, ct, strings.Repeat("é", 300))
+	rec := serve(bugkit.Config{Sink: sink, Who: whoReporter}, body, ct, strings.Repeat("é", 300))
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201\n%s", rec.Code, rec.Body.String())
@@ -254,7 +254,7 @@ func TestHandlerPassesDiagnosticsThroughUntouched(t *testing.T) {
 	const diag = "{ \"b\": 1,\n  \"a\": [2] }\n"
 	fields := validParts()
 	fields["diagnostics"] = diag
-	rec := post(t, bugkit.Config{Sink: sink, Who: whoMiky}, fields, nil)
+	rec := post(t, bugkit.Config{Sink: sink, Who: whoReporter}, fields, nil)
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201\n%s", rec.Code, rec.Body.String())
@@ -266,7 +266,7 @@ func TestHandlerPassesDiagnosticsThroughUntouched(t *testing.T) {
 
 func TestHandlerWithoutAScreenshotSubmitsTextOnly(t *testing.T) {
 	sink := newFakeSink()
-	cfg := bugkit.Config{Sink: sink, Who: whoMiky}
+	cfg := bugkit.Config{Sink: sink, Who: whoReporter}
 
 	// (a) no screenshot part at all
 	rec := post(t, cfg, validParts(), nil)
@@ -289,7 +289,7 @@ func TestHandlerWithoutAScreenshotSubmitsTextOnly(t *testing.T) {
 func TestHandlerSubmitsWithA30SecondDeadline(t *testing.T) {
 	sink := newFakeSink()
 	start := time.Now()
-	rec := post(t, bugkit.Config{Sink: sink, Who: whoMiky}, validParts(), nil)
+	rec := post(t, bugkit.Config{Sink: sink, Who: whoReporter}, validParts(), nil)
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201\n%s", rec.Code, rec.Body.String())
@@ -322,13 +322,13 @@ func TestRefusalOrderBeforeTheBody(t *testing.T) {
 	assertProblem(t, rec, http.StatusUnauthorized, "You are signed out. Sign in, then send the report again.")
 
 	// (b) no sink: 503 before the body is read
-	rec = serve(bugkit.Config{Who: whoMiky}, strings.NewReader("hello"), "text/plain", browserAgent)
+	rec = serve(bugkit.Config{Who: whoReporter}, strings.NewReader("hello"), "text/plain", browserAgent)
 	assertProblem(t, rec, http.StatusServiceUnavailable, "Reports can't be sent from here at the moment. Copy the report and try again later.")
 
 	// (c) the limiter is spent: 429 before the body is read
 	lim := bugkit.NewRateLimiter(1, time.Hour)
 	lim.Allow("u-1", time.Now())
-	rec = serve(bugkit.Config{Sink: sink, Who: whoMiky, Limiter: lim}, strings.NewReader("hello"), "text/plain", browserAgent)
+	rec = serve(bugkit.Config{Sink: sink, Who: whoReporter, Limiter: lim}, strings.NewReader("hello"), "text/plain", browserAgent)
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("spent limiter: status = %d, want 429\n%s", rec.Code, rec.Body.String())
 	}
@@ -345,7 +345,7 @@ func TestRefusalOrderBeforeTheBody(t *testing.T) {
 
 func TestRefusal429AfterTheCap(t *testing.T) {
 	sink := newFakeSink()
-	cfg := bugkit.Config{Sink: sink, Who: whoMiky, Limiter: bugkit.NewRateLimiter(2, time.Hour)}
+	cfg := bugkit.Config{Sink: sink, Who: whoReporter, Limiter: bugkit.NewRateLimiter(2, time.Hour)}
 	for i := 1; i <= 2; i++ {
 		if rec := post(t, cfg, validParts(), nil); rec.Code != http.StatusCreated {
 			t.Fatalf("report %d: status = %d, want 201", i, rec.Code)
@@ -365,7 +365,7 @@ func TestRefusal429AfterTheCap(t *testing.T) {
 
 func TestRefusal429CountsRefusedReports(t *testing.T) {
 	sink := newFakeSink()
-	cfg := bugkit.Config{Sink: sink, Who: whoMiky, Limiter: bugkit.NewRateLimiter(1, time.Hour)}
+	cfg := bugkit.Config{Sink: sink, Who: whoReporter, Limiter: bugkit.NewRateLimiter(1, time.Hour)}
 
 	blank := validParts()
 	blank["description"] = ""
@@ -382,7 +382,7 @@ func TestRefusal429CountsRefusedReports(t *testing.T) {
 
 func TestRefusal400OnAMalformedBody(t *testing.T) {
 	sink := newFakeSink()
-	cfg := bugkit.Config{Sink: sink, Who: whoMiky}
+	cfg := bugkit.Config{Sink: sink, Who: whoReporter}
 	const detail = "The report body is not a readable multipart form."
 
 	assertProblem(t, serve(cfg, strings.NewReader("hello"), "text/plain", browserAgent), http.StatusBadRequest, detail)
@@ -398,7 +398,7 @@ func TestRefusal502WhenTheSinkFails(t *testing.T) {
 	var buf bytes.Buffer
 	sink := newFakeSink()
 	sink.err = errors.New("upstream down")
-	cfg := bugkit.Config{Sink: sink, Who: whoMiky, Logger: slog.New(slog.NewTextHandler(&buf, nil))}
+	cfg := bugkit.Config{Sink: sink, Who: whoReporter, Logger: slog.New(slog.NewTextHandler(&buf, nil))}
 	assertProblem(t, post(t, cfg, validParts(), nil), http.StatusBadGateway, detail)
 	logs := buf.String()
 	for _, want := range []string{"bugkit: submission failed", "reporter=u-1", "upstream down"} {
@@ -406,7 +406,7 @@ func TestRefusal502WhenTheSinkFails(t *testing.T) {
 			t.Errorf("log lacks %q:\n%s", want, logs)
 		}
 	}
-	for _, secret := range []string{"miky@ino.lv", "The plans list"} {
+	for _, secret := range []string{"reporter@example.com", "The plans list"} {
 		if strings.Contains(logs, secret) {
 			t.Errorf("log holds %q:\n%s", secret, logs)
 		}
@@ -415,7 +415,7 @@ func TestRefusal502WhenTheSinkFails(t *testing.T) {
 	buf.Reset()
 	sink = newFakeSink()
 	sink.err = &bugkit.SinkError{Status: 500}
-	cfg = bugkit.Config{Sink: sink, Who: whoMiky, Logger: slog.New(slog.NewTextHandler(&buf, nil))}
+	cfg = bugkit.Config{Sink: sink, Who: whoReporter, Logger: slog.New(slog.NewTextHandler(&buf, nil))}
 	assertProblem(t, post(t, cfg, validParts(), nil), http.StatusBadGateway, detail)
 	if !strings.Contains(buf.String(), "bugkit: intake answered 500") {
 		t.Errorf("log lacks the sink status:\n%s", buf.String())

@@ -43,7 +43,7 @@ func TestRefusal422OnBadFields(t *testing.T) {
 			sink := newFakeSink()
 			fields := validParts()
 			c.edit(fields)
-			rec := post(t, bugkit.Config{Sink: sink, Who: whoMiky}, fields, nil)
+			rec := post(t, bugkit.Config{Sink: sink, Who: whoReporter}, fields, nil)
 			assertProblem(t, rec, http.StatusUnprocessableEntity, c.detail)
 			if sink.calls != 0 {
 				t.Fatalf("sink calls = %d, want 0", sink.calls)
@@ -56,11 +56,11 @@ func TestSummaryCapCountsRunesAndFollowsTheLimits(t *testing.T) {
 	sink := newFakeSink()
 	fields := validParts()
 	fields["summary"] = strings.Repeat("é", 200)
-	if rec := post(t, bugkit.Config{Sink: sink, Who: whoMiky}, fields, nil); rec.Code != http.StatusCreated {
+	if rec := post(t, bugkit.Config{Sink: sink, Who: whoReporter}, fields, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("200 runes: status = %d, want 201\n%s", rec.Code, rec.Body.String())
 	}
 
-	cfg := bugkit.Config{Sink: sink, Who: whoMiky, Limits: bugkit.Limits{Summary: 10}}
+	cfg := bugkit.Config{Sink: sink, Who: whoReporter, Limits: bugkit.Limits{Summary: 10}}
 	fields["summary"] = strings.Repeat("s", 11)
 	assertProblem(t, post(t, cfg, fields, nil), http.StatusUnprocessableEntity, "Summary must be at most 10 characters.")
 
@@ -75,7 +75,7 @@ func TestSummaryAloneIsAccepted(t *testing.T) {
 	fields := validParts()
 	fields["summary"] = "Export the plan list"
 	fields["description"] = ""
-	if rec := post(t, bugkit.Config{Sink: sink, Who: whoMiky}, fields, nil); rec.Code != http.StatusCreated {
+	if rec := post(t, bugkit.Config{Sink: sink, Who: whoReporter}, fields, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("summary without description: status = %d, want 201\n%s", rec.Code, rec.Body.String())
 	}
 }
@@ -89,7 +89,7 @@ func TestCapsCountRunesAndBytes(t *testing.T) {
 	fields["version"] = strings.Repeat("é", 128)
 	fields["viewport"] = strings.Repeat("1", 64)
 	fields["request_id"] = strings.Repeat("é", 128)
-	rec := post(t, bugkit.Config{Sink: sink, Who: whoMiky}, fields, nil)
+	rec := post(t, bugkit.Config{Sink: sink, Who: whoReporter}, fields, nil)
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201\n%s", rec.Code, rec.Body.String())
@@ -109,7 +109,7 @@ func TestHandlerUsesTheConfiguredLimits(t *testing.T) {
 	}
 
 	sink := newFakeSink()
-	cfg := bugkit.Config{Sink: sink, Who: whoMiky, Limits: bugkit.Limits{Description: 10}}
+	cfg := bugkit.Config{Sink: sink, Who: whoReporter, Limits: bugkit.Limits{Description: 10}}
 
 	fields := validParts()
 	fields["description"] = "12345678901"
@@ -125,7 +125,7 @@ func TestHandlerUsesTheConfiguredLimits(t *testing.T) {
 
 func TestRefusal422OnAScreenshotThatIsNotPNG(t *testing.T) {
 	sink := newFakeSink()
-	rec := post(t, bugkit.Config{Sink: sink, Who: whoMiky}, validParts(), []byte("GIF89a not a png"))
+	rec := post(t, bugkit.Config{Sink: sink, Who: whoReporter}, validParts(), []byte("GIF89a not a png"))
 	assertProblem(t, rec, http.StatusUnprocessableEntity, "Screenshot must be a PNG image.")
 	if sink.calls != 0 {
 		t.Fatalf("sink calls = %d, want 0", sink.calls)
@@ -136,11 +136,11 @@ func TestRefusal413OnAnOversizeScreenshot(t *testing.T) {
 	sink := newFakeSink()
 
 	// (a) default limits
-	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: whoMiky}, validParts(), pngOfSize(5242881)),
+	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: whoReporter}, validParts(), pngOfSize(5242881)),
 		http.StatusRequestEntityTooLarge, "The screenshot is larger than 5 MiB.")
 
 	// (b) and (c): a 64-byte cap
-	cfg := bugkit.Config{Sink: sink, Who: whoMiky, Limits: bugkit.Limits{Screenshot: 64}}
+	cfg := bugkit.Config{Sink: sink, Who: whoReporter, Limits: bugkit.Limits{Screenshot: 64}}
 	assertProblem(t, post(t, cfg, validParts(), pngOfSize(65)),
 		http.StatusRequestEntityTooLarge, "The screenshot is larger than 64 bytes.")
 	if sink.calls != 0 {
@@ -163,13 +163,13 @@ func TestRefusal413OnAnOversizeBody(t *testing.T) {
 	// (a) default limits: the body cap is the screenshot cap plus 1 MiB
 	fields := validParts()
 	fields["padding"] = strings.Repeat("a", 6291457)
-	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: whoMiky}, fields, nil),
+	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: whoReporter}, fields, nil),
 		http.StatusRequestEntityTooLarge, "The report is larger than 6 MiB.")
 
 	// (b) a 64-byte screenshot cap gives a body cap of 64 bytes plus 1 MiB
 	fields = validParts()
 	fields["padding"] = strings.Repeat("a", 1048641)
-	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: whoMiky, Limits: bugkit.Limits{Screenshot: 64}}, fields, nil),
+	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: whoReporter, Limits: bugkit.Limits{Screenshot: 64}}, fields, nil),
 		http.StatusRequestEntityTooLarge, "The report is larger than 1048640 bytes.")
 
 	if sink.calls != 0 {
@@ -182,11 +182,11 @@ func TestSizeTextNamesTheUnit(t *testing.T) {
 
 	fields := validParts()
 	fields["diagnostics"] = `"` + strings.Repeat("a", 2047) + `"`
-	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: whoMiky, Limits: bugkit.Limits{Diagnostics: 2048}}, fields, nil),
+	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: whoReporter, Limits: bugkit.Limits{Diagnostics: 2048}}, fields, nil),
 		http.StatusUnprocessableEntity, "Diagnostics must be at most 2 KiB.")
 
 	fields = validParts()
 	fields["diagnostics"] = `"` + strings.Repeat("a", 99) + `"`
-	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: whoMiky, Limits: bugkit.Limits{Diagnostics: 100}}, fields, nil),
+	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: whoReporter, Limits: bugkit.Limits{Diagnostics: 100}}, fields, nil),
 		http.StatusUnprocessableEntity, "Diagnostics must be at most 100 bytes.")
 }

@@ -44,7 +44,7 @@ Status: pre-1.0. The API may change between minor versions.
 Go 1.26 or later. The module uses the standard library only.
 
 ```sh
-go get github.com/sylly-mika/bugkit@v0.5.0
+go get github.com/sylly-mika/bugkit@v0.15.0
 ```
 
 npm: from v0.5.0 on, the release workflow attaches the packed `.tgz` to each
@@ -52,7 +52,7 @@ GitHub release, and that is the install source. The package is ESM, with
 types in `dist/`.
 
 ```sh
-npm install https://github.com/sylly-mika/bugkit/releases/download/v0.8.0/sylly-mika-bugkit-0.8.0.tgz html-to-image@^1.11.13
+npm install https://github.com/sylly-mika/bugkit/releases/download/v0.15.0/sylly-mika-bugkit-0.15.0.tgz html-to-image@^1.11.13
 ```
 
 Tags up to v0.4.0 install from git instead: `github:sylly-mika/bugkit#v0.4.0`.
@@ -573,8 +573,9 @@ The panel's text comes from 19 optional labels in `labels`: `reportedIssues`,
 `reportsColumnReported`, `reportsColumnChanged`, `reportsLoading`,
 `reportsFailed`, `reportsRetry`, `reportsEmpty`, `reportsUnknownReporter`,
 `reportsPrevious`, `reportsNext`, `reportsOpen`, `reportsFollow`,
-`reportsWaiting`, `reportsNoAccess`, `followReportNote` (the "Open
-report" link's screen-reader note), and `reportsPage`, where `{page}` and
+`reportsWaiting`, `reportsNoAccess`, `followReportNote` (the screen-reader
+note of a row's report link, whichever label it carries: "Open report" or
+"Follow your report"), and `reportsPage`, where `{page}` and
 `{pages}` are replaced. Its Close button reads the dialog's `close` label.
 The status names default to English: `triage` is "Received", `todo` is
 "Planned", `in_progress` is "In progress", `done` is "Done" and `cancelled` is

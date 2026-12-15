@@ -145,7 +145,7 @@ func TestListHandlerForwardsThePage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			lister := &fakeLister{page: bugkit.ReportPage{Meta: bugkit.PageMeta{Page: 1, PerPage: 20}}}
 			rec := httptest.NewRecorder()
-			bugkit.ListHandler(bugkit.ListConfig{Lister: lister, Who: whoMiky}).
+			bugkit.ListHandler(bugkit.ListConfig{Lister: lister, Who: whoReporter}).
 				ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.target, nil))
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200", rec.Code)
@@ -175,16 +175,16 @@ func TestListHandlerRefuses(t *testing.T) {
 	}{
 		{"no Who", nil, &fakeLister{}, 401, "You are signed out. Sign in, then send the report again.", nil},
 		{"Who refuses", noWho, &fakeLister{}, 401, "You are signed out. Sign in, then send the report again.", nil},
-		{"no Lister", whoMiky, nil, 503, "Reports can't be sent from here at the moment. Copy the report and try again later.", nil},
-		{"intake refuses the key", whoMiky, &fakeLister{err: &bugkit.SinkError{Status: 401}}, 503,
+		{"no Lister", whoReporter, nil, 503, "Reports can't be sent from here at the moment. Copy the report and try again later.", nil},
+		{"intake refuses the key", whoReporter, &fakeLister{err: &bugkit.SinkError{Status: 401}}, 503,
 			"Reports can't be sent from here at the moment. Copy the report and try again later.", nil},
-		{"intake forbids the key", whoMiky, &fakeLister{err: &bugkit.SinkError{Status: 403}}, 503,
+		{"intake forbids the key", whoReporter, &fakeLister{err: &bugkit.SinkError{Status: 403}}, 503,
 			"Reports can't be sent from here at the moment. Copy the report and try again later.", nil},
-		{"intake answers a conflict", whoMiky, &fakeLister{err: &bugkit.SinkError{Status: 409}}, 502,
+		{"intake answers a conflict", whoReporter, &fakeLister{err: &bugkit.SinkError{Status: 409}}, 502,
 			"The reports could not be loaded.", []string{"bugkit: listing failed", "status=409"}},
-		{"intake fails", whoMiky, &fakeLister{err: &bugkit.SinkError{Status: 500}}, 502,
+		{"intake fails", whoReporter, &fakeLister{err: &bugkit.SinkError{Status: 500}}, 502,
 			"The reports could not be loaded.", []string{"bugkit: listing failed", "status=500"}},
-		{"transport failure", whoMiky, &fakeLister{err: errors.New("dial")}, 502,
+		{"transport failure", whoReporter, &fakeLister{err: errors.New("dial")}, 502,
 			"The reports could not be loaded.", []string{"bugkit: listing failed"}},
 	}
 	for _, tc := range cases {
@@ -222,7 +222,7 @@ func (l *deadlineLister) List(ctx context.Context, _ int) (bugkit.ReportPage, er
 
 func TestListHandlerBoundsTheListing(t *testing.T) {
 	lister := &deadlineLister{}
-	cfg := bugkit.ListConfig{Who: whoMiky, Lister: lister, Logger: slog.New(slog.NewTextHandler(new(bytes.Buffer), nil))}
+	cfg := bugkit.ListConfig{Who: whoReporter, Lister: lister, Logger: slog.New(slog.NewTextHandler(new(bytes.Buffer), nil))}
 	rec := httptest.NewRecorder()
 	bugkit.ListHandler(cfg).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?page=1", nil))
 	if !lister.bounded {
