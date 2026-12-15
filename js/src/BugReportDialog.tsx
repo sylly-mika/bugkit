@@ -145,6 +145,7 @@ export function BugReportDialog(props: BugReportDialogProps) {
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const successRef = useRef<HTMLParagraphElement>(null);
   const manualRef = useRef<HTMLTextAreaElement>(null);
+  const failureRef = useRef<HTMLDivElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
 
   const k: BugReportKindLabels = labels[kind];
@@ -242,6 +243,12 @@ export function BugReportDialog(props: BugReportDialogProps) {
     manualRef.current?.select();
   }, [copyState]);
 
+  useEffect(() => {
+    if (phase.name !== "failed") return;
+    // WHY: the reporter may have scrolled the form down before pressing Send, and the failure sits at its top.
+    failureRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [phase.name]);
+
   // WHY: storage that refuses the write must not claim a save; the indicator reports
   // only what the browser confirmed.
   function persist(next: Draft) {
@@ -336,10 +343,11 @@ export function BugReportDialog(props: BugReportDialogProps) {
       setPhase({ name: "sent", number: result.number, followUrl });
     } catch (error) {
       // WHY: keep the server's sentence too; "not configured" and "try again" need different actions.
+      // WHY: fetch rejects with a TypeError when the request never reaches the server, and its message is the browser's.
       setPhase({
         name: "failed",
         payload,
-        detail: error instanceof Error ? error.message : null,
+        detail: error instanceof TypeError ? labels.networkFailed : error instanceof Error ? error.message : null,
       });
     }
   }
@@ -478,6 +486,35 @@ export function BugReportDialog(props: BugReportDialogProps) {
 
             {expanded ? null : (
               <div {...partProps(classNames, "form")}>
+                {phase.name === "failed" ? (
+                  <div ref={failureRef} {...partProps(classNames, "phase")}>
+                    {/* WHY: the alert holds only the sentences; a copy button in it would read the report aloud. */}
+                    <div role="alert">
+                      <p {...partProps(classNames, "error")}>{labels.failureTitle}</p>
+                      {phase.detail ? <p {...partProps(classNames, "muted")}>{phase.detail}</p> : null}
+                      {oversize ? <p {...partProps(classNames, "muted")}>{labels.screenshotTooLarge}</p> : null}
+                    </div>
+                    <button
+                      type="button"
+                      {...partProps(classNames, "secondary-button")}
+                      onClick={() => copyReport(phase.payload)}
+                    >
+                      {copyState === "copied" ? labels.copied : labels.copyToClipboard}
+                    </button>
+                    {copyState === "manual" ? (
+                      <>
+                        <p {...partProps(classNames, "muted")}>{labels.copyManually}</p>
+                        <textarea
+                          ref={manualRef}
+                          readOnly
+                          {...partProps(classNames, "textarea")}
+                          aria-label={labels.copyToClipboard}
+                          value={reportAsText(phase.payload)}
+                        />
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
                 <div role="radiogroup" aria-labelledby={KIND_ID} {...partProps(classNames, "kind-choices")}>
                   <p id={KIND_ID} {...partProps(classNames, "label")}>
                     {labels.kindLabel}
@@ -630,44 +667,11 @@ export function BugReportDialog(props: BugReportDialogProps) {
                 </div>
 
                 <div {...partProps(classNames, "phase")}>
-                  {/* WHY: the live region holds only the sentence; a copy button in it would read the report aloud. */}
                   <div role="status">
                     {phase.name === "sending" ? (
                       <p {...partProps(classNames, "muted")}>{labels.sending}</p>
                     ) : null}
-
-                    {phase.name === "failed" ? (
-                      <>
-                        <p {...partProps(classNames, "error")}>{labels.failureTitle}</p>
-                        {phase.detail ? <p {...partProps(classNames, "muted")}>{phase.detail}</p> : null}
-                        {oversize ? <p {...partProps(classNames, "muted")}>{labels.screenshotTooLarge}</p> : null}
-                      </>
-                    ) : null}
                   </div>
-
-                  {phase.name === "failed" ? (
-                    <>
-                      <button
-                        type="button"
-                        {...partProps(classNames, "secondary-button")}
-                        onClick={() => copyReport(phase.payload)}
-                      >
-                        {copyState === "copied" ? labels.copied : labels.copyToClipboard}
-                      </button>
-                      {copyState === "manual" ? (
-                        <>
-                          <p {...partProps(classNames, "muted")}>{labels.copyManually}</p>
-                          <textarea
-                            ref={manualRef}
-                            readOnly
-                            {...partProps(classNames, "textarea")}
-                            aria-label={labels.copyToClipboard}
-                            value={reportAsText(phase.payload)}
-                          />
-                        </>
-                      ) : null}
-                    </>
-                  ) : null}
                 </div>
               </div>
             )}

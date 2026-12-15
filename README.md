@@ -215,7 +215,9 @@ function that returns one (or a promise of one), merged into the request.
 ## Handle a failed submit
 
 When `submit` throws, the dialog keeps the report, offers to copy it, and
-shows the `Error`'s message. Every refusal from bugkit's servers is a JSON
+shows the `Error`'s message under its header. A `TypeError`, which `fetch`
+throws when the request cannot reach the server, shows the `networkFailed`
+label instead of its message. Every refusal from bugkit's servers is a JSON
 body whose `detail` is a sentence written for the reporter, with no secret in
 it, so throw `new Error(body.detail)` as in the minimal example. `BugReport`
 from `/next` already does this, and falls back to `HTTP <status>` when the body

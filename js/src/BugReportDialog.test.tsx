@@ -640,6 +640,104 @@ describe("BugReportDialog", () => {
     expect(screen.getByText("failureTitle")).toBeInTheDocument();
   });
 
+  async function fillAndSend(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText("summaryLabel"), "Save");
+    await user.type(screen.getByLabelText("bug.descriptionLabel"), "Nothing happens on Save");
+    await user.click(screen.getByRole("button", { name: "bug.send" }));
+  }
+
+  it.each<[string, Error, ResolvedBugReportLabels, string[], string]>([
+    ["a lost connection", new TypeError("Failed to fetch"), labels, ["failureTitle", "networkFailed"], "Failed to fetch"],
+    [
+      "the host's own networkFailed",
+      new TypeError("Failed to fetch"),
+      { ...labels, networkFailed: "No connection. Send it again later." },
+      ["failureTitle", "No connection. Send it again later."],
+      "networkFailed",
+    ],
+    [
+      "the server's sentence",
+      new Error("Too many bug reports. Try again in 13 seconds."),
+      labels,
+      ["failureTitle", "Too many bug reports. Try again in 13 seconds."],
+      "networkFailed",
+    ],
+  ])("shows %s under the failure title", async (_name, error, dialogLabels, shown, absent) => {
+    const user = userEvent.setup();
+    renderDialog({ submit: vi.fn().mockRejectedValue(error), labels: dialogLabels });
+
+    await fillAndSend(user);
+
+    const alert = await screen.findByRole("alert");
+    for (const text of shown) expect(alert).toHaveTextContent(text);
+    expect(screen.queryByText(absent)).toBeNull();
+  });
+
+  it("announces a failed send as an alert, keeps Sending… a status, and leaves the copy button outside both", async () => {
+    const user = userEvent.setup();
+    let fail: (error: unknown) => void = () => {};
+    const submit = vi.fn(() => new Promise<never>((_, reject) => (fail = reject)));
+    renderDialog({ submit });
+
+    await fillAndSend(user);
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+
+    // WHY: the zoom level is an <output>, so the editor holds a second status role.
+    const form = document.querySelector<HTMLElement>('[data-bugkit="form"]')!;
+    expect(within(within(form).getByRole("status")).getByText("sending")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await act(async () => fail(new Error("offline")));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("failureTitle");
+    expect(alert).toHaveTextContent("offline");
+    const status = within(form).getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    const copy = screen.getByRole("button", { name: "copyToClipboard" });
+    expect(alert).not.toContainElement(copy);
+    expect(status).not.toContainElement(copy);
+  });
+
+  it("puts a failed send first in the form column, under the header", async () => {
+    const user = userEvent.setup();
+    renderDialog({ submit: vi.fn().mockRejectedValue(new Error("offline")) });
+
+    await fillAndSend(user);
+
+    const alert = await screen.findByRole("alert");
+    const block = document.querySelector('[data-bugkit="form"]')!.firstElementChild;
+    expect(block).toContainElement(alert);
+    expect(block).toContainElement(screen.getByRole("button", { name: "copyToClipboard" }));
+    expect(
+      alert.compareDocumentPosition(screen.getByLabelText("summaryLabel")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("scrolls a failed send into view", async () => {
+    const saved = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      value: scrollIntoView,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const user = userEvent.setup();
+      renderDialog({ submit: vi.fn().mockRejectedValue(new Error("offline")) });
+
+      await fillAndSend(user);
+
+      await screen.findByRole("alert");
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" }));
+      expect(scrollIntoView.mock.contexts).toContain(
+        document.querySelector('[data-bugkit="form"]')!.firstElementChild,
+      );
+    } finally {
+      if (saved) Object.defineProperty(Element.prototype, "scrollIntoView", saved);
+      else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it("falls back to a selectable textarea when the clipboard is unavailable", async () => {
     const user = userEvent.setup();
     Object.defineProperty(window.navigator, "clipboard", {
