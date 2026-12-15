@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.14.0
+
+- go: `Result` and `ReportSummary` gain `FollowURL`, sent as `follow_url` and
+  left out when empty. The handler and `ListHandler` pass on the link the
+  intake sends; with an intake that sends none, the answer stays
+  `{id, number}`.
+- npm: `BugReportResult` and `ReportedIssue` gain an optional `follow_url`.
+  `createBugReportRoute` and `BugReport` pass it on when the intake sends one.
+- npm: when the answer carries an http or https `follow_url`, the dialog stays
+  open on its sent view with a "Follow this report" link that opens in a new
+  window, whatever `confirmation` says and also with `onSent` set. `onSent`
+  gets that `follow_url` beside `number`. Without one, nothing changes.
+- npm: a row of the "Reported issues" list links to the report's page in Ino
+  Tasks ("Open report") when the intake sends a `follow_url` for it.
+- npm: three optional labels, `followReport`, `followReportNote` and
+  `reportsOpen`, and the part `link`, which gives both links their default
+  look. A label set from v0.13.2 or earlier still works: a missing key takes
+  the default.
+- Nothing is removed.
+
 ## v0.13.2
 
 - npm: the screenshot menu no longer closes when the page scrolls or resizes.

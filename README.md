@@ -117,7 +117,7 @@ const submit: BugReportSubmit = async (form) => {
   });
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(body?.detail ?? `HTTP ${res.status}`);
-  return body; // { id, number }
+  return body; // { id, number, follow_url? }
 };
 
 export function BugButton() {
@@ -131,8 +131,8 @@ export function BugButton() {
 ```
 
 `version` is your build id. On success the server answers 201 with
-`{"id": "<task uuid>", "number": <task number>}`, which is the
-`BugReportResult` that `submit` returns.
+`{"id": "<task uuid>", "number": <task number>}`, plus `"follow_url"` when the
+intake sends one, which is the `BugReportResult` that `submit` returns.
 
 ## Intake keys
 
@@ -254,6 +254,19 @@ Two labels are new in v0.10.0. `summaryOrDescriptionRequired` is shown under
 is the notice after a send; `{number}` in it becomes the number. A label set
 from v0.9.0 or earlier still works: a missing key takes the default.
 
+Three labels are new in v0.14.0. `followReport` is the text of the sent view's
+"Follow this report" link, `followReportNote` tells the reporter that the link
+opens in a new window, and `reportsOpen` is the text of the "Open report" link
+of the reported issues list. A label set from v0.13.2 or earlier still works.
+
+**The follow link.** When the intake's key lets reporters join and the report
+names the reporter's email address, the answer carries `follow_url`, the page
+where the reporter can follow the report in Ino Tasks. The dialog then stays
+open on its sent view with a "Follow this report" link that opens in a new
+window, whatever `confirmation` says and also with `onSent` set; `onSent` gets
+the link as `follow_url`. Without `follow_url`, or when it is not an http or
+https link, nothing changes.
+
 ```tsx
 <BugReportButton
   submit={submit}
@@ -307,7 +320,9 @@ picture.
 The dialog reads the page's `--color-*`, `--font-*` and `--radius-*` CSS
 variables, with a built-in fallback for each. `classNames` adds classes to
 named parts; the part names are in `BUG_REPORT_PARTS`, and any class you add
-beats the default look. `className` sets the launcher's class.
+beats the default look. `className` sets the launcher's class. The `link` part
+styles the "Follow this report" link and the "Open report" links of the
+reported issues list.
 
 ```tsx
 <BugReport
@@ -336,6 +351,10 @@ func (s logSink) Submit(ctx context.Context, who bugkit.Reporter, r bugkit.Repor
 `UserAgent` and `Screenshot` (`[]byte`, PNG). To refuse with a status, return
 a `*bugkit.SinkError` with `Status` and `RetryAfter` set; the handler maps it
 as shown under [Errors](#errors-and-refusals). Any other error answers 502.
+
+`bugkit.Result` is `{ID, Number, FollowURL}`. `FollowURL` is optional: set it
+only to an http or https page where the reporter can follow the report; the
+dialog shows it as "Follow this report". Left empty, it is not sent.
 
 ## Edit a screenshot on its own
 
@@ -501,11 +520,17 @@ signed-in reporter, 503 `Bug reporting is not configured on this server.` when
 be loaded.` for any other failure. A 200 answer is the intake's JSON page.
 `Who` must admit only the people who may read the list; a `Who` that admits any signed-in reporter shows them every report of the project.
 
-The panel's text comes from 13 optional labels in `labels`: `reportedIssues`,
+When the intake sends a `follow_url` for a report (its key lets reporters
+join), the row links to the report's page in Ino Tasks with "Open report". The
+link carries no code: Ino Tasks shows the report only to a signed-in member
+who may see it.
+
+The panel's text comes from 14 optional labels in `labels`: `reportedIssues`,
 `reportsColumnTitle`, `reportsColumnStatus`, `reportsColumnReporter`,
 `reportsColumnReported`, `reportsColumnChanged`, `reportsLoading`,
 `reportsFailed`, `reportsEmpty`, `reportsUnknownReporter`, `reportsPrevious`,
-`reportsNext`, and `reportsPage`, where `{page}` and `{pages}` are replaced.
+`reportsNext`, `reportsOpen`, and `reportsPage`, where `{page}` and `{pages}`
+are replaced.
 The status names default to English: `triage` is "Received", `todo` is
 "Planned", `in_progress` is "In progress", `done` is "Done" and `cancelled` is
 "Closed". `statusLabels` overrides any of them.
@@ -558,8 +583,8 @@ output shows it as `<redacted>`. The client never follows a redirect.
 | `nonce` | `string` | none | CSP nonce for bugkit's `<style>` element. |
 | `technicalDetails` | `boolean` | `true` | Shows the Technical details disclosure; the details are sent either way. |
 | `screenshotModes` | `boolean` | `true` | Pressing the button opens a menu: screenshot now, in 3 seconds, on the S key, or send without a screenshot. `false` takes the screenshot at once, with no menu. |
-| `onSent` | `(result: { number: number }) => void` | none | Called after a send with the filed number. With it set, bugkit shows no notice, so the host can show its own. |
-| `confirmation` | `"notice" \| "dialog"` | `"notice"` | After a send, `"notice"` closes the dialog and shows a notice for about 5 seconds; `"dialog"` keeps the v0.9.0 sent view in the dialog. |
+| `onSent` | `(result: { number: number; follow_url?: string }) => void` | none | Called after a send with the filed number, plus `follow_url` when the answer carries an http or https follow link. With it set, bugkit shows no notice, so the host can show its own; an answer with that link still keeps the dialog open on its sent view. |
+| `confirmation` | `"notice" \| "dialog"` | `"notice"` | After a send, `"notice"` closes the dialog and shows a notice for about 5 seconds; `"dialog"` keeps the v0.9.0 sent view in the dialog. A result with an http or https `follow_url` always shows the sent view, with its "Follow this report" link. |
 | `listReports` | `(page: number) => Promise<ReportedIssuesPage>` | none | With it set and the menu on, the menu gets a "Reported issues" item that opens a read-only, paged list of the site's reports. See [Show the reported issues](#show-the-reported-issues). |
 | `statusLabels` | `Partial<Record<"triage" \| "todo" \| "in_progress" \| "done" \| "cancelled", string>>` | the English names | Text per status category on the reports list; a category left out keeps its English default, and an unknown category shows the status name. |
 
@@ -647,7 +672,7 @@ Responses, in the order the route checks them:
 | 422 | a field fails its check, or the screenshot is not PNG. Field checks run after all parts are read, in the table's order. |
 | 404 | the key's project no longer exists |
 | 409 | the key's project is archived (`project_archived`) |
-| 201 | `{"id": "<task uuid>", "number": <task number>}` |
+| 201 | `{"id": "<task uuid>", "number": <task number>}`, plus `"follow_url"` when the intake sends one |
 
 What a report becomes in ino-tasks:
 
@@ -663,7 +688,7 @@ What a report becomes in ino-tasks:
   that were sent, the description, and a `Diagnostics:` code block.
 - The screenshot is saved as `screenshot.png` on that task. Clients see task
   files only when the task is not internal, so it stays private.
-- Nothing else goes back to the app. The 201 body is the whole answer.
+- Nothing else goes back to the app than the 201 body: the task's id and number, and a follow link when the key lets reporters join.
 
 ## Errors and refusals
 
@@ -683,7 +708,7 @@ the body.
 | Intake answered 429 | 429, intake's `Retry-After` (60 s if none usable) | `Too many bug reports. Try again in <n> seconds.` |
 | Intake answered 401, 403 or 409 (bad or revoked key, archived project) | 503 | `Bug reporting is not configured on this server.` |
 | Intake failed otherwise, or no answer within 30 s | 502 | `The report could not be filed. Copy it and try again.` |
-| Filed | 201 | body `{"id": "<task uuid>", "number": <task number>}` |
+| Filed | 201 | body `{"id": "<task uuid>", "number": <task number>}`, plus `"follow_url"` when the intake sends one |
 
 Logging (Go): when the sink returns a `*bugkit.SinkError`, the handler logs
 its status only, never a response body. Any other error is logged with its
@@ -693,6 +718,10 @@ error text and the reporter's `ID`.
 
 See `CHANGELOG.md` for every change.
 
+- **To v0.14.0:** no change needed. Old intakes send no `follow_url`, and
+  nothing changes. With an intake that sends one, the dialog stays open on its
+  sent view with the link, also when your `onSent` shows its own notice.
+  Change your install URL as in [Install](#install).
 - **To v0.6.0:** no change needed. The new code is in the `./diagnostics`
   subpath and `allowedOrigins` is optional. Change your install URL as in
   [Install](#install).
