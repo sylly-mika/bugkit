@@ -21,6 +21,11 @@ const submitTimeout = 30 * time.Second
 // text parts and the framing.
 const bodySlack = 1 << 20
 
+const (
+	signedOutDetail   = "You are signed out. Sign in, then send the report again."
+	unavailableDetail = "Reports can't be sent from here at the moment. Copy the report and try again later."
+)
+
 // Handler serves a bug report: POST a multipart form, get 201 with the sink's
 // result. It writes its own response and never returns an error.
 //
@@ -37,16 +42,16 @@ func Handler(cfg Config) http.Handler {
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if cfg.Who == nil {
-			writeProblem(w, r, log, http.StatusUnauthorized, "Not authenticated.")
+			writeProblem(w, r, log, http.StatusUnauthorized, signedOutDetail)
 			return
 		}
 		reporter, ok := cfg.Who(r)
 		if !ok {
-			writeProblem(w, r, log, http.StatusUnauthorized, "Not authenticated.")
+			writeProblem(w, r, log, http.StatusUnauthorized, signedOutDetail)
 			return
 		}
 		if cfg.Sink == nil {
-			writeProblem(w, r, log, http.StatusServiceUnavailable, "Bug reporting is not configured on this server.")
+			writeProblem(w, r, log, http.StatusServiceUnavailable, unavailableDetail)
 			return
 		}
 		if ok, wait := cfg.Limiter.Allow(reporter.ID, time.Now()); !ok {
@@ -105,7 +110,7 @@ func writeSinkFailure(w http.ResponseWriter, r *http.Request, logger *slog.Logge
 		writeProblem(w, r, logger, http.StatusTooManyRequests,
 			fmt.Sprintf("Too many bug reports. Try again in %d seconds.", n))
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict:
-		writeProblem(w, r, logger, http.StatusServiceUnavailable, "Bug reporting is not configured on this server.")
+		writeProblem(w, r, logger, http.StatusServiceUnavailable, unavailableDetail)
 	default:
 		writeProblem(w, r, logger, http.StatusBadGateway, "The report could not be filed. Copy it and try again.")
 	}

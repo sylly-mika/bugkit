@@ -5,7 +5,7 @@ import { getFontEmbedCSS, toPng } from "html-to-image";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BugReportButton } from "./BugReportButton.js";
 import { clearPageFonts } from "./capture.js";
-import { defaultLabels } from "./labels.js";
+import { defaultLabels, type BugReportLabelOverrides } from "./labels.js";
 import { BUGKIT_CSS } from "./theme.js";
 
 vi.mock("html-to-image", () => ({ toPng: vi.fn(), getFontEmbedCSS: vi.fn() }));
@@ -31,6 +31,7 @@ function renderButton(children?: ReactNode) {
 }
 
 const launcherName = `${defaultLabels.buttonLabel}, ${defaultLabels.buttonMenuHint}`;
+const FOLLOW = `https://tasks.example.com/follow/rf_${"a".repeat(43)}`;
 
 // The launcher opens the menu; "Screenshot now" is the item that takes the shot at once.
 async function shootNow(user: ReturnType<typeof userEvent.setup>) {
@@ -73,6 +74,22 @@ describe("BugReportButton", () => {
     await user.click(await screen.findByRole("menuitem", { name: defaultLabels.screenshotNow }));
 
     expect(await screen.findByRole("button", { name: defaultLabels.bug.send })).toBeInTheDocument();
+  });
+
+  it.each<[string, BugReportLabelOverrides | undefined, string, string]>([
+    ["the defaults", undefined, "Your text is saved in this tab.", "All changes saved"],
+    ["a host's own saved label", { saved: "All changes saved" }, "All changes saved", "Your text is saved in this tab."],
+  ])("shows the saved line from %s", async (_from, labels, shown, absent) => {
+    sessionStorage.clear();
+    const user = userEvent.setup();
+    render(<BugReportButton submit={vi.fn()} getContext={getContext} diagnostics={() => []} labels={labels} />);
+
+    await user.click(screen.getByRole("button", { name: launcherName }));
+    await user.click(await screen.findByRole("menuitem", { name: defaultLabels.sendWithoutScreenshot }));
+    await user.type(await screen.findByLabelText(defaultLabels.summaryLabel), "Export");
+
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(absent)).toBeNull();
   });
 
   it("shows the default text of the menu items when the host's label set predates them", async () => {
@@ -371,7 +388,7 @@ describe("BugReportButton", () => {
   });
 
   describe("a sent report", () => {
-    const noticeText = "Report sent. Its number is #141.";
+    const noticeText = "Report sent. Its number is #141. The team will look at it next.";
     const noticeSelector = '[data-bugkit="notice-text"]';
 
     beforeEach(() => {
@@ -613,9 +630,59 @@ describe("BugReportButton", () => {
       await sendReport(user);
 
       expect(await screen.findByText(defaultLabels.successTitle)).toBeInTheDocument();
-      expect(screen.getByText("The report number is #141.")).toBeInTheDocument();
+      expect(screen.getByText("The report number is #141. The team will look at it next.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: defaultLabels.close })).toBeInTheDocument();
       expect(screen.queryByText(noticeText, { selector: noticeSelector })).toBeNull();
+    });
+
+    it("keeps the sent view with its follow link under the default notice, and adds no notice", async () => {
+      const user = userEvent.setup();
+      render(
+        <BugReportButton
+          submit={vi.fn().mockResolvedValue({ id: "0190d1c2-0000-7000-8000-000000000141", number: 141, follow_url: FOLLOW })}
+          getContext={getContext}
+          diagnostics={() => []}
+        />,
+      );
+
+      await sendReport(user);
+
+      const link = await screen.findByRole("link", { name: "Follow this report" });
+      expect(link.getAttribute("href") === FOLLOW, "the link's href is not the follow link (<redacted>)").toBe(true);
+      expect(link).toHaveAccessibleDescription("Opens in a new window.");
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByText("The report number is #141. The team will look at it next.")).toBeInTheDocument();
+      expect(screen.queryByText(noticeText, { selector: noticeSelector })).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: defaultLabels.close }));
+
+      expect(screen.queryByRole("dialog") === null, "the dialog is still open").toBe(true);
+      expect(screen.queryByText(noticeText, { selector: noticeSelector })).toBeNull();
+    });
+
+    it("hands onSent the number and the follow link, and keeps the sent view", async () => {
+      const user = userEvent.setup();
+      const onSent = vi.fn();
+      render(
+        <BugReportButton
+          submit={vi.fn().mockResolvedValue({ id: "0190d1c2-0000-7000-8000-000000000141", number: 141, follow_url: FOLLOW })}
+          getContext={getContext}
+          diagnostics={() => []}
+          onSent={onSent}
+        />,
+      );
+
+      await sendReport(user);
+
+      await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+      const sentWith = onSent.mock.calls[0][0];
+      expect(Object.keys(sentWith)).toEqual(["number", "follow_url"]);
+      expect(sentWith.number).toBe(141);
+      expect(sentWith.follow_url === FOLLOW, "onSent got another follow link (<redacted>)").toBe(true);
+      expect(
+        (await screen.findByRole("link", { name: "Follow this report" })).getAttribute("href") === FOLLOW,
+        "the link's href is not the follow link (<redacted>)",
+      ).toBe(true);
     });
   });
 
@@ -1329,5 +1396,49 @@ describe("BugReportButton", () => {
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
       expect(getDisplayMedia).not.toHaveBeenCalled();
     });
+
+    it.each([[true], [false]])("shows the share-tab note in the menu only with browserCapture (%s)", async (on) => {
+      const user = userEvent.setup();
+      render(<BugReportButton submit={vi.fn()} getContext={getContext} diagnostics={() => []} browserCapture={on} />);
+
+      await user.click(screen.getByRole("button", { name: launcherName }));
+      const menu = await screen.findByRole("menu");
+
+      expect(within(menu).getAllByRole("menuitem")).toHaveLength(4);
+      if (on) {
+        expect(menu).toHaveAccessibleDescription(defaultLabels.shareTabNote);
+        expect(within(menu).getByText(defaultLabels.shareTabNote)).toBeVisible();
+        expect(getDisplayMedia).not.toHaveBeenCalled();
+      } else {
+        expect(menu).not.toHaveAttribute("aria-describedby");
+        expect(menu).not.toHaveAccessibleDescription();
+        expect(screen.queryByText(defaultLabels.shareTabNote)).toBeNull();
+      }
+    });
+
+    it.each([
+      ["has getDisplayMedia", { getDisplayMedia }, true],
+      ["has no getDisplayMedia", {}, false],
+    ])(
+      "with browserCapture, shows the share-tab note only when the browser can share a tab (%s)",
+      async (_, mediaDevices, shown) => {
+        Object.defineProperty(navigator, "mediaDevices", { value: mediaDevices, configurable: true });
+        const user = userEvent.setup();
+        render(<BugReportButton submit={vi.fn()} getContext={getContext} diagnostics={() => []} browserCapture />);
+
+        await user.click(screen.getByRole("button", { name: launcherName }));
+        const menu = await screen.findByRole("menu");
+
+        expect(within(menu).getAllByRole("menuitem")).toHaveLength(4);
+        if (shown) {
+          expect(menu).toHaveAccessibleDescription(defaultLabels.shareTabNote);
+          expect(within(menu).getByText(defaultLabels.shareTabNote)).toBeVisible();
+        } else {
+          expect(menu).not.toHaveAttribute("aria-describedby");
+          expect(menu).not.toHaveAccessibleDescription();
+          expect(screen.queryByText(defaultLabels.shareTabNote)).toBeNull();
+        }
+      },
+    );
   });
 });

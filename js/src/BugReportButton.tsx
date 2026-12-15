@@ -26,7 +26,7 @@ import {
 } from "./labels.js";
 import { ReportedIssuesPanel } from "./ReportedIssuesPanel.js";
 import { requestShare, stopShare, takeScreenshot, type Share } from "./screenshot.js";
-import { partProps, useBugkitStyles, type BugReportClassNames } from "./theme.js";
+import { VISUALLY_HIDDEN, partProps, useBugkitStyles, type BugReportClassNames } from "./theme.js";
 
 const SCREENSHOT_DELAY_SECONDS = 3;
 const SCREENSHOT_KEY = "s";
@@ -38,15 +38,6 @@ const MENU_MARGIN = 8;
 const MENU_Z_INDEX = 60;
 // WHY: a host's position: relative on the region's classNames part would otherwise take it out of the viewport's corner.
 const NOTICE_REGION_STYLE: CSSProperties = { position: "fixed" };
-// WHY: the live region must exist before any send and hold the sentence once, so the visible notice is not drawn twice.
-const VISUALLY_HIDDEN: CSSProperties = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clipPath: "inset(50%)",
-  whiteSpace: "nowrap",
-};
 
 export type BugReportButtonProps = {
   submit: BugReportSubmit;
@@ -81,9 +72,9 @@ export type BugReportButtonProps = {
   technicalDetails?: boolean;
   /** Pressing the button opens a menu of the ways to take the screenshot: now, after 3 seconds, on a key press, or none (default true). false takes the screenshot at once. */
   screenshotModes?: boolean;
-  /** Called with the number after a report is sent; with it set, bugkit shows no notice of its own. */
-  onSent?: (result: { number: number }) => void;
-  /** After a send: "notice" (default) closes the dialog and shows a notice for a few seconds; "dialog" keeps the sent view in the dialog. */
+  /** Called with the number, and the follow link when there is one, after a report is sent; with it set, bugkit shows no notice of its own. */
+  onSent?: (result: { number: number; follow_url?: string }) => void;
+  /** After a send: "notice" (default) closes the dialog and shows a notice for a few seconds; "dialog" keeps the sent view in the dialog. A result with a follow link always keeps the sent view, with its "Follow this report" link. */
   confirmation?: BugReportConfirmation;
   /** Lists the site's reports: with it set and the menu on, the menu gets a "Reported issues" item that opens a read-only, paged list. */
   listReports?: ReportedIssuesList;
@@ -107,6 +98,7 @@ function nextFrame(): Promise<void> {
 type ScreenshotChoice = "now" | "delay" | "key" | "send";
 
 const MENU_CHOICES: ScreenshotChoice[] = ["now", "delay", "key", "send"];
+const SHARE_NOTE_ID = "bug-report-share-note";
 
 function choiceLabel(labels: ResolvedBugReportLabels, choice: ScreenshotChoice): string {
   switch (choice) {
@@ -306,9 +298,15 @@ export function BugReportButton(props: BugReportButtonProps) {
     onOpenChange?.(false);
   }
 
-  function sent(result: { number: number }) {
-    if (onSent) onSent(result);
-    else if (confirmation === "notice") setNotice({ id: ++noticeIds.current, number: result.number });
+  function sent(result: { number: number; follow_url?: string }) {
+    if (onSent) {
+      onSent(result);
+      return;
+    }
+    // WHY: with a follow link the dialog keeps its sent view open; a notice as well would confirm the send twice.
+    if (confirmation === "notice" && result.follow_url === undefined) {
+      setNotice({ id: ++noticeIds.current, number: result.number });
+    }
   }
 
   function cancelWait() {
@@ -434,6 +432,8 @@ export function BugReportButton(props: BugReportButtonProps) {
   const buttonName = menuMode ? `${labels.buttonLabel}, ${labels.buttonMenuHint}` : labels.buttonLabel;
   const name = busy ? labels.capturePending : buttonName;
   const hint = pending?.mode === "delay" ? labels.captureCountdown(pending.secondsLeft) : labels.captureKeyHint;
+  // WHY: a browser with no getDisplayMedia never asks to share; the menu only opens in a browser, so a server render never reads navigator.
+  const shareNote = browserCapture && menuOpen && typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
   return (
     <>
@@ -476,6 +476,7 @@ export function BugReportButton(props: BugReportButtonProps) {
               ref={menu}
               role="menu"
               aria-label={labels.buttonLabel}
+              aria-describedby={shareNote ? SHARE_NOTE_ID : undefined}
               data-bugreport-launcher
               {...partProps(classNames, "screenshot-modes")}
               style={{
@@ -507,6 +508,12 @@ export function BugReportButton(props: BugReportButtonProps) {
                 >
                   {labels.reportedIssues}
                 </button>
+              ) : null}
+              {/* WHY: a menu may hold only menu items, so the note is hidden from the accessibility tree and read as the menu's description. */}
+              {shareNote ? (
+                <p id={SHARE_NOTE_ID} aria-hidden="true" {...partProps(classNames, "muted")}>
+                  {labels.shareTabNote}
+                </p>
               ) : null}
             </div>,
             document.body,
@@ -552,6 +559,7 @@ export function BugReportButton(props: BugReportButtonProps) {
       {noticeMounted && typeof document !== "undefined"
         ? createPortal(
             <div {...partProps(classNames, "notice-region")} style={NOTICE_REGION_STYLE}>
+              {/* WHY: the live region must exist before any send and hold the sentence once, so the visible notice is not drawn twice. */}
               <div role="status" aria-live="polite" aria-atomic="true" style={VISUALLY_HIDDEN}>
                 {notice ? formatFiled(labels.sentNotice, notice.number) : null}
               </div>

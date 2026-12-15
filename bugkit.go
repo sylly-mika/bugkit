@@ -30,8 +30,9 @@ type Report struct {
 }
 
 type Result struct {
-	ID     string `json:"id"`
-	Number int    `json:"number"`
+	ID        string `json:"id"`
+	Number    int    `json:"number"`
+	FollowURL string `json:"follow_url,omitempty"`
 }
 
 type Sink interface {
@@ -88,6 +89,7 @@ type ReportSummary struct {
 	ReporterName   *string   `json:"reporter_name"`
 	ReportedAt     time.Time `json:"reported_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
+	FollowURL      string    `json:"follow_url,omitempty"`
 }
 
 // PageMeta describes where a page sits in the list.

@@ -8,6 +8,12 @@ const INTAKE = "https://intake.test/api/intake/v1/bug-reports";
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const PNG16 = new Uint8Array([...PNG_SIGNATURE, 1, 2, 3, 4, 5, 6, 7, 8]);
 const FILED = JSON.stringify({ id: "r-1", number: 42 });
+const FOLLOW_CODE = `rf_${Math.random().toString(36).slice(2)}`;
+const FOLLOW_URL = `https://tasks.test/follow/${FOLLOW_CODE}`;
+
+function filedWith(body: unknown): Response {
+  return new Response(JSON.stringify(body), { status: 201, headers: { "content-type": "application/json" } });
+}
 const PROBLEM_TYPE = "application/json; charset=UTF-8";
 const TITLES: Record<number, string> = {
   429: "Too Many Requests",
@@ -90,7 +96,7 @@ describe("createBugReportRoute", () => {
 
     const res = await send(route, good());
 
-    await expectProblem(res, 401, "Unauthorized", "Not authenticated.");
+    await expectProblem(res, 401, "Unauthorized", "You are signed out. Sign in, then send the report again.");
     expect(upstream).not.toHaveBeenCalled();
   });
 
@@ -99,7 +105,7 @@ describe("createBugReportRoute", () => {
 
     const res = await send(route, good());
 
-    await expectProblem(res, 503, "Service Unavailable", "Bug reporting is not configured on this server.");
+    await expectProblem(res, 503, "Service Unavailable", "Reports can't be sent from here at the moment. Copy the report and try again later.");
     expect(upstream).not.toHaveBeenCalled();
   });
 
@@ -163,6 +169,55 @@ describe("createBugReportRoute", () => {
     expect([...upstreamForm().values()]).not.toContain("m@x.test");
   });
 
+  it("S4c: relays the intake's follow_url beside the id and number and nothing else", async () => {
+    upstream.mockResolvedValueOnce(filedWith({ id: "r-1", number: 42, follow_url: FOLLOW_URL, title: "Crash" }));
+
+    const res = await send(routeWith({}), good());
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(Object.keys(body)).toEqual(["id", "number", "follow_url"]);
+    expect([body.id, body.number]).toEqual(["r-1", 42]);
+    expect(body.follow_url === FOLLOW_URL, "S4c: follow_url is not the intake's link (<redacted>)").toBe(true);
+  });
+
+  it.each([
+    { name: "an empty string", value: "" },
+    { name: "a number", value: 5 },
+    { name: "null", value: null },
+    { name: "an object", value: { href: FOLLOW_URL } },
+  ])("S4d: leaves out a follow_url that is $name", async ({ value }) => {
+    upstream.mockResolvedValueOnce(filedWith({ id: "r-1", number: 42, follow_url: value }));
+
+    const res = await send(routeWith({}), good());
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(Object.keys(body)).toEqual(["id", "number"]);
+    expect([body.id, body.number]).toEqual(["r-1", 42]);
+  });
+
+  it.each([
+    { name: "201 with an id", body: { id: "r-1", number: 42, follow_url: FOLLOW_URL }, http: 201 },
+    { name: "201 with no id", body: { number: 42, follow_url: FOLLOW_URL }, http: 502 },
+  ])("S4e: never logs the follow link when the intake answers $name", async (row) => {
+    const spies = {
+      error: errorSpy,
+      warn: vi.spyOn(console, "warn").mockImplementation(() => {}),
+      info: vi.spyOn(console, "info").mockImplementation(() => {}),
+      log: vi.spyOn(console, "log").mockImplementation(() => {}),
+      debug: vi.spyOn(console, "debug").mockImplementation(() => {}),
+    };
+    upstream.mockResolvedValueOnce(filedWith(row.body));
+
+    const res = await send(routeWith({}), good());
+
+    expect(res.status).toBe(row.http);
+    for (const [m, spy] of Object.entries(spies)) {
+      expect(JSON.stringify(spy.mock.calls).includes(FOLLOW_CODE), `console.${m} holds the follow link (<redacted>)`).toBe(false);
+    }
+  });
+
   it("S5b: relays diagnostics byte for byte, spaces included", async () => {
     const route = routeWith({});
     const form = good();
@@ -192,10 +247,23 @@ describe("createBugReportRoute", () => {
     expect(upstreamForm().get("kind")).toBe("bug");
   });
 
+  it("S9: relays a summary-only report with an empty description", async () => {
+    const route = routeWith({});
+    const form = good();
+    form.set("description", "   ");
+
+    const res = await send(route, form);
+
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: "r-1", number: 42 });
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(upstreamForm().get("summary")).toBe("Crash");
+    expect(upstreamForm().get("description")).toBe("");
+  });
+
   it.each([
     { name: "kind", field: "kind", value: "nope", detail: "Kind must be bug or feature." },
     { name: "summary over 200", field: "summary", value: "x".repeat(201), detail: "Summary must be at most 200 characters." },
-    { name: "empty description", field: "description", value: "", detail: "A description is required." },
     { name: "description over 5000", field: "description", value: "x".repeat(5001), detail: "Description must be at most 5000 characters." },
     { name: "unknown impact", field: "impact", value: "urgent", detail: "Impact must be one of blocks, workaround or cosmetic." },
     { name: "empty area", field: "area", value: "", detail: "An area is required." },
@@ -220,6 +288,21 @@ describe("createBugReportRoute", () => {
     const res = await send(route, form);
 
     await expectProblem(res, 422, "Unprocessable Entity", detail);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "neither a summary nor a description", summary: "", description: "" },
+    { name: "only blanks in both", summary: "  ", description: " \n\t " },
+  ])("S6b: refuses a report with $name with 422 and does not call the intake", async ({ summary, description }) => {
+    const route = routeWith({});
+    const form = good();
+    form.set("summary", summary);
+    form.set("description", description);
+
+    const res = await send(route, form);
+
+    await expectProblem(res, 422, "Unprocessable Entity", "A summary or a description is required.");
     expect(upstream).not.toHaveBeenCalled();
   });
 
@@ -290,9 +373,9 @@ describe("createBugReportRoute", () => {
     { name: "429 with Retry-After 7", status: 429, headers: { "retry-after": "7" }, http: 429, retry: "7", detail: "Too many bug reports. Try again in 7 seconds." },
     { name: "429 with Retry-After 7s", status: 429, headers: { "retry-after": "7s" }, http: 429, retry: "60", detail: "Too many bug reports. Try again in 60 seconds." },
     { name: "429 without Retry-After", status: 429, headers: {}, http: 429, retry: "60", detail: "Too many bug reports. Try again in 60 seconds." },
-    { name: "401", status: 401, headers: {}, http: 503, retry: null, detail: "Bug reporting is not configured on this server." },
-    { name: "403", status: 403, headers: {}, http: 503, retry: null, detail: "Bug reporting is not configured on this server." },
-    { name: "409", status: 409, headers: {}, http: 503, retry: null, detail: "Bug reporting is not configured on this server." },
+    { name: "401", status: 401, headers: {}, http: 503, retry: null, detail: "Reports can't be sent from here at the moment. Copy the report and try again later." },
+    { name: "403", status: 403, headers: {}, http: 503, retry: null, detail: "Reports can't be sent from here at the moment. Copy the report and try again later." },
+    { name: "409", status: 409, headers: {}, http: 503, retry: null, detail: "Reports can't be sent from here at the moment. Copy the report and try again later." },
     { name: "500", status: 500, headers: {}, http: 502, retry: null, detail: "The report could not be filed. Copy it and try again." },
     { name: "302", status: 302, headers: { location: "https://elsewhere.test/" }, http: 502, retry: null, detail: "The report could not be filed. Copy it and try again." },
     { name: "201 with no id", status: 201, headers: {}, body: "{}", http: 502, retry: null, detail: "The report could not be filed. Copy it and try again." },

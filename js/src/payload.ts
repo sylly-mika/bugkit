@@ -13,11 +13,24 @@ export const SUMMARY_LIMIT = 200;
 /** What the app's getContext returns: the page, the build and, when it has one, the request id. */
 export type BugReportContext = { area: string; version: string; requestId?: string };
 
-/** The 201 body of the intake route (I1). */
-export type BugReportResult = { id: string; number: number };
+/** The 201 body of the intake route (I1), with the intake's follow link in follow_url when it sends one. */
+export type BugReportResult = { id: string; number: number; follow_url?: string };
 
 export type BugReportSubmit = (form: FormData) => Promise<BugReportResult>;
 
+/** The follow link as an href: an absolute http or https address, or null. */
+export function followHref(value: unknown): string | null {
+  if (typeof value !== "string" || value === "") return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+}
+
+/** One report in the intake's list, with the intake's follow link in follow_url when it sends one. */
 export type ReportedIssue = {
   number: number;
   title: string;
@@ -26,6 +39,7 @@ export type ReportedIssue = {
   reporter_name: string | null;
   reported_at: string;
   updated_at: string;
+  follow_url?: string;
 };
 
 export type ReportedIssuesPage = {

@@ -1,4 +1,4 @@
-import { useInsertionEffect } from "react";
+import { useInsertionEffect, type CSSProperties } from "react";
 
 export const BUG_REPORT_PARTS = [
   "launcher",
@@ -53,6 +53,7 @@ export const BUG_REPORT_PARTS = [
   "reports-table",
   "reports-status",
   "reports-pager",
+  "link",
 ] as const;
 
 export type BugReportPart = (typeof BUG_REPORT_PARTS)[number];
@@ -339,6 +340,11 @@ export const BUGKIT_CSS = `@layer theme, base, bugkit, components, utilities;
     border: 0;
     text-align: left;
   }
+  :where([data-bugkit="screenshot-modes"] > [data-bugkit="muted"]) {
+    max-width: 240px;
+    margin: 0px;
+    padding: 4px 16px;
+  }
   :where([data-bugkit="capture-hint"]) {
     position: fixed;
     bottom: 16px;
@@ -432,6 +438,13 @@ export const BUGKIT_CSS = `@layer theme, base, bugkit, components, utilities;
     color: var(--color-muted-foreground, #666666);
     font-size: var(--font-sm, 13px);
   }
+  /* WHY: Tailwind's preflight strips a link's colour and underline; this layer sits above it, so the follow link still reads as a link. */
+  :where([data-bugkit="link"]) {
+    color: var(--color-primary, #171717);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
   :where([data-bugkit="counter"]) {
     align-self: flex-end;
     font-size: var(--font-xs, 11px);
@@ -481,3 +494,12 @@ export function partProps(
   const className = [extra, classNames?.[part]].filter(Boolean).join(" ");
   return { "data-bugkit": part, ...(className ? { className } : {}) };
 }
+
+export const VISUALLY_HIDDEN: CSSProperties = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  overflow: "hidden",
+  clipPath: "inset(50%)",
+  whiteSpace: "nowrap",
+};

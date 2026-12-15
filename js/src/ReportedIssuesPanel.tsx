@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatPage, reportedStatusText, type ReportedStatusLabels, type ResolvedBugReportLabels } from "./labels.js";
-import type { ReportedIssue, ReportedIssuesList } from "./payload.js";
-import { partProps, type BugReportClassNames } from "./theme.js";
+import { followHref, type ReportedIssue, type ReportedIssuesList } from "./payload.js";
+import { VISUALLY_HIDDEN, partProps, type BugReportClassNames } from "./theme.js";
 
 const TITLE_ID = "bug-report-title";
 
@@ -113,26 +113,41 @@ export function ReportedIssuesPanel(props: {
               </tr>
             </thead>
             <tbody>
-              {view.data.map((issue) => (
-                <tr key={issue.number}>
-                  <td>{`#${issue.number} ${issue.title}`}</td>
-                  <td>
-                    <span
-                      {...partProps(classNames, "reports-status")}
-                      data-category={issue.status_category}
-                    >
-                      {reportedStatusText(issue, statusLabels)}
-                    </span>
-                  </td>
-                  <td>{issue.reporter_name ?? labels.reportsUnknownReporter}</td>
-                  <td>
-                    <time dateTime={issue.reported_at}>{formatDate(issue.reported_at)}</time>
-                  </td>
-                  <td>
-                    <time dateTime={issue.updated_at}>{formatDate(issue.updated_at)}</time>
-                  </td>
-                </tr>
-              ))}
+              {view.data.map((issue) => {
+                const href = followHref(issue.follow_url);
+                return (
+                  <tr key={issue.number}>
+                    <td>
+                      {`#${issue.number} ${issue.title}`}
+                      {href !== null ? (
+                        <>
+                          {" "}
+                          <a href={href} target="_blank" rel="noopener noreferrer" {...partProps(classNames, "link")}>
+                            {labels.reportsOpen}
+                            {" "}
+                            <span style={VISUALLY_HIDDEN}>{labels.followReportNote}</span>
+                          </a>
+                        </>
+                      ) : null}
+                    </td>
+                    <td>
+                      <span
+                        {...partProps(classNames, "reports-status")}
+                        data-category={issue.status_category}
+                      >
+                        {reportedStatusText(issue, statusLabels)}
+                      </span>
+                    </td>
+                    <td>{issue.reporter_name ?? labels.reportsUnknownReporter}</td>
+                    <td>
+                      <time dateTime={issue.reported_at}>{formatDate(issue.reported_at)}</time>
+                    </td>
+                    <td>
+                      <time dateTime={issue.updated_at}>{formatDate(issue.updated_at)}</time>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}

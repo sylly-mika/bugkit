@@ -306,8 +306,8 @@ func TestRefusal401WhenThereIsNoIdentity(t *testing.T) {
 	sink := newFakeSink()
 	none := func(*http.Request) (bugkit.Reporter, bool) { return bugkit.Reporter{}, false }
 
-	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: none}, validParts(), nil), http.StatusUnauthorized, "Not authenticated.")
-	assertProblem(t, post(t, bugkit.Config{Sink: sink}, validParts(), nil), http.StatusUnauthorized, "Not authenticated.")
+	assertProblem(t, post(t, bugkit.Config{Sink: sink, Who: none}, validParts(), nil), http.StatusUnauthorized, "You are signed out. Sign in, then send the report again.")
+	assertProblem(t, post(t, bugkit.Config{Sink: sink}, validParts(), nil), http.StatusUnauthorized, "You are signed out. Sign in, then send the report again.")
 	if sink.calls != 0 {
 		t.Fatalf("sink calls = %d, want 0", sink.calls)
 	}
@@ -319,11 +319,11 @@ func TestRefusalOrderBeforeTheBody(t *testing.T) {
 
 	// (a) no identity and no sink: identity is checked first
 	rec := serve(bugkit.Config{Who: none}, strings.NewReader("hello"), "text/plain", browserAgent)
-	assertProblem(t, rec, http.StatusUnauthorized, "Not authenticated.")
+	assertProblem(t, rec, http.StatusUnauthorized, "You are signed out. Sign in, then send the report again.")
 
 	// (b) no sink: 503 before the body is read
 	rec = serve(bugkit.Config{Who: whoMiky}, strings.NewReader("hello"), "text/plain", browserAgent)
-	assertProblem(t, rec, http.StatusServiceUnavailable, "Bug reporting is not configured on this server.")
+	assertProblem(t, rec, http.StatusServiceUnavailable, "Reports can't be sent from here at the moment. Copy the report and try again later.")
 
 	// (c) the limiter is spent: 429 before the body is read
 	lim := bugkit.NewRateLimiter(1, time.Hour)

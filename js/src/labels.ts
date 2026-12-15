@@ -122,6 +122,12 @@ export type BugReportLabels = {
   reportsNext?: string;
   /** `{page}` and `{pages}` are replaced, e.g. "Page 2 of 5". */
   reportsPage?: string;
+  // WHY: optional so a v0.13.2 label literal still compiles; mergeLabels fills them from defaultLabels.
+  followReport?: string;
+  followReportNote?: string;
+  reportsOpen?: string;
+  networkFailed?: string;
+  shareTabNote?: string;
 };
 
 /** `BugReportLabels` with every key present, as the components read them. */
@@ -136,25 +142,25 @@ export type BugReportLabelOverrides = Partial<Omit<BugReportLabels, "bug" | "fea
 export const defaultLabels: ResolvedBugReportLabels = {
   bug: {
     title: "Report a bug",
-    subtitle: "Mark up the screenshot and add details to help us fix the issue faster.",
+    subtitle: "Tell us what happened. You can draw on the screenshot to show where.",
     descriptionLabel: "What happened?",
-    descriptionPlaceholder: "Describe what you were doing and what went wrong.",
-    descriptionRequired: "Please describe what happened.",
+    descriptionPlaceholder: "What were you doing, what went wrong, and what did you expect?",
+    descriptionRequired: "Describe what happened.",
     impactLabel: "How much does it get in the way?",
     impactBlocks: "Blocks my work",
     impactBlocksHint: "I can't complete my work.",
-    impactWorkaround: "Workaround exists",
+    impactWorkaround: "I can work around it",
     impactWorkaroundHint: "I can keep working using a workaround.",
-    impactCosmetic: "Cosmetic",
+    impactCosmetic: "Small issue",
     impactCosmeticHint: "Minor issue, doesn't affect my work.",
     send: "Send report",
   },
   feature: {
     title: "Request a feature",
-    subtitle: "Mark up the screenshot and tell us what would help you work better.",
+    subtitle: "Tell us what would help you. You can draw on the screenshot to show where.",
     descriptionLabel: "What would you like?",
     descriptionPlaceholder: "Describe what you need and why it would help.",
-    descriptionRequired: "Please describe what you would like.",
+    descriptionRequired: "Describe what you would like.",
     impactLabel: "How much would it help?",
     impactBlocks: "I need it for my work",
     impactBlocksHint: "Part of my work can't be done without it.",
@@ -171,29 +177,29 @@ export const defaultLabels: ResolvedBugReportLabels = {
   kindFeature: "Feature request",
   summaryLabel: "Summary",
   summaryPlaceholder: "One line that sums it up",
-  summaryRequired: "Please add a summary.",
+  summaryRequired: "Add a summary.",
   summaryOrDescriptionRequired: "Add a summary or describe what happened.",
   characterCount: (used, limit) => `${used} / ${limit}`,
-  saved: "All changes saved",
+  saved: "Your text is saved in this tab.",
   technicalTitle: "Technical details",
-  technicalHint: "Browser, page, viewport, and more",
+  technicalHint: "Your browser, this page and the window size",
   contextRoute: "Page",
   contextVersion: "Version",
-  contextRequestId: "Request id",
+  contextRequestId: "Support reference",
   contextBrowser: "Browser",
-  contextViewport: "Viewport",
+  contextViewport: "Window size",
   contextTimestamp: "Time",
   sharedTitle: "What will be shared",
-  sharedHint: "This screenshot and details will be sent to the product team",
+  sharedHint: "The screenshot and these details go to the team.",
   sharedBody:
-    "The marked-up screenshot, your summary, description and answers, the technical details, and the page's recent errors and failed requests.",
-  sensitiveTitle: "Please don't include sensitive information",
+    "The marked-up screenshot, your summary, description and answers, the technical details, and recent error messages from this page.",
+  sensitiveTitle: "Leave out private information",
   sensitiveBody:
     "Review your screenshot and remove any personal, confidential, or customer data before sending.",
   screenshotTitle: "Screenshot",
   capturePending: "Taking a screenshot…",
   captureFailed: "The screenshot could not be taken.",
-  captureFallbackHint: "Paste (Ctrl+V) or upload a screenshot instead.",
+  captureFallbackHint: "Paste a screenshot or upload one instead.",
   screenshotModes: "Screenshot options",
   retakeDelayed: "Retake in 3 seconds",
   retakeOnKey: "Retake on key press",
@@ -208,8 +214,9 @@ export const defaultLabels: ResolvedBugReportLabels = {
   buttonMenuHint: "choose how to take the screenshot",
   screenshotNow: "Screenshot now",
   screenshotInThreeSeconds: "Screenshot in 3 seconds",
-  screenshotOnKeyPress: "Screenshot on key press",
+  screenshotOnKeyPress: "Screenshot when I press S",
   sendWithoutScreenshot: "Send without screenshot",
+  shareTabNote: "Your browser will ask to share this tab. Allow it to take the screenshot.",
   uploadLabel: "Upload an image",
   uploadRejected: "Choose a PNG image no larger than 5 MB.",
   screenshotTooLarge: "The screenshot was over 5 MB, so the report was sent without it.",
@@ -218,7 +225,7 @@ export const defaultLabels: ResolvedBugReportLabels = {
   toolRect: "Box",
   toolFreehand: "Draw",
   toolText: "Text",
-  toolRedact: "Redact",
+  toolRedact: "Hide",
   textInputLabel: "Text on the screenshot",
   undo: "Undo",
   redo: "Redo",
@@ -237,13 +244,14 @@ export const defaultLabels: ResolvedBugReportLabels = {
   sending: "Sending…",
   close: "Close",
   successTitle: "Thank you. Your report was sent.",
-  filed: "The report number is #{number}.",
-  sentNotice: "Report sent. Its number is #{number}.",
-  failureTitle: "The report could not be sent.",
+  filed: "The report number is #{number}. The team will look at it next.",
+  sentNotice: "Report sent. Its number is #{number}. The team will look at it next.",
+  failureTitle: "The report could not be sent. Your text is still here: send it again, or copy it.",
+  networkFailed: "The report couldn't get through. Check your internet connection, then send it again.",
   copyToClipboard: "Copy the report",
   copied: "Copied",
   copyManually:
-    "Copying is blocked in this browser. Select the text below and copy it with Ctrl+C.",
+    "Copying is blocked in this browser. Select the text below and copy it.",
   reportedIssues: "Reported issues",
   reportsColumnTitle: "Title",
   reportsColumnStatus: "Status",
@@ -253,11 +261,14 @@ export const defaultLabels: ResolvedBugReportLabels = {
   reportsLoading: "Loading reports…",
   reportsFailed: "The reports could not be loaded.",
   reportsRetry: "Try again",
-  reportsEmpty: "No reports yet.",
+  reportsEmpty: "No reports yet. Reports you send show here with their status.",
   reportsUnknownReporter: "Unknown",
   reportsPrevious: "Previous",
   reportsNext: "Next",
   reportsPage: "Page {page} of {pages}",
+  followReport: "Follow this report",
+  followReportNote: "Opens in a new window.",
+  reportsOpen: "Open report",
 };
 
 /** The app's strings over the English defaults. An explicit `undefined` keeps the default. */

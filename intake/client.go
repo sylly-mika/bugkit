@@ -71,11 +71,16 @@ func (c *Client) Submit(ctx context.Context, who bugkit.Reporter, r bugkit.Repor
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusCreated {
-		var res bugkit.Result
+		var res struct {
+			bugkit.Result
+			FollowURL followURL `json:"follow_url"`
+		}
 		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&res); err != nil || res.ID == "" {
 			return bugkit.Result{}, errors.New("bugkit: intake answered 201 with an unreadable body")
 		}
-		return res, nil
+		out := res.Result
+		out.FollowURL = string(res.FollowURL)
+		return out, nil
 	}
 
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
@@ -98,6 +103,17 @@ func (c Client) GoString() string {
 
 func noRedirect(*http.Request, []*http.Request) error {
 	return http.ErrUseLastResponse
+}
+
+type followURL string
+
+// WHY: a follow_url that is not a JSON string is dropped, so the report or row still arrives.
+func (f *followURL) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*f = followURL(s)
+	}
+	return nil
 }
 
 // form builds the intake's multipart body in memory. Empty optional parts are
@@ -186,9 +202,23 @@ func (c *Client) List(ctx context.Context, page int) (bugkit.ReportPage, error) 
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 		return bugkit.ReportPage{}, &bugkit.SinkError{Status: resp.StatusCode}
 	}
-	var out bugkit.ReportPage
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
+	var wire struct {
+		bugkit.ReportPage
+		Data []struct {
+			bugkit.ReportSummary
+			FollowURL followURL `json:"follow_url"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&wire); err != nil {
 		return bugkit.ReportPage{}, errors.New("bugkit: intake answered 200 with an unreadable body")
+	}
+	out := wire.ReportPage
+	if wire.Data != nil {
+		out.Data = make([]bugkit.ReportSummary, len(wire.Data))
+	}
+	for i, row := range wire.Data {
+		out.Data[i] = row.ReportSummary
+		out.Data[i].FollowURL = string(row.FollowURL)
 	}
 	return out, nil
 }

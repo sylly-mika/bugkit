@@ -1,5 +1,51 @@
 # Changelog
 
+## v0.14.0
+
+- go: `Result` and `ReportSummary` gain `FollowURL`, sent as `follow_url` and
+  left out when empty. The handler and `ListHandler` pass on the link the
+  intake sends; with an intake that sends none, the answer stays
+  `{id, number}`.
+- npm: `BugReportResult` and `ReportedIssue` gain an optional `follow_url`.
+  `createBugReportRoute` and `BugReport` pass it on when the intake sends one.
+- npm: when the answer carries an http or https `follow_url`, the dialog stays
+  open on its sent view with a "Follow this report" link that opens in a new
+  window, whatever `confirmation` says and also with `onSent` set. `onSent`
+  gets that `follow_url` beside `number`. Without one, nothing changes.
+- npm: a row of the "Reported issues" list links to the report's page in Ino
+  Tasks ("Open report") when the intake sends a `follow_url` for it.
+- npm: three optional labels, `followReport`, `followReportNote` and
+  `reportsOpen`, and the part `link`, which gives both links their default
+  look. A label set from v0.13.2 or earlier still works: a missing key takes
+  the default.
+- npm: some English default labels read plainer, and every key stays.
+  `saved` says what the tab keeps, `sentNotice` and `filed` say what happens
+  next, `failureTitle` says the text is still there, and the technical
+  details, the bug impact choices and the screenshot tools use everyday words
+  (`toolRedact` reads "Hide"). A label you pass keeps your text.
+- npm: two optional labels, `networkFailed` and `shareTabNote`. When `submit`
+  throws a `TypeError`, as `fetch` does when the request cannot reach the
+  server, the dialog shows `networkFailed` under `failureTitle` instead of the
+  error's message. With `browserCapture`, in a browser that can share a tab,
+  the screenshot menu shows `shareTabNote`, which says the browser will ask to
+  share the tab.
+- npm: a failed send shows right under the dialog's header and scrolls into
+  view. Its sentences are announced as an alert; the copy button stays outside
+  the alert.
+- go, npm: `Handler`, `ListHandler` and `createBugReportRoute` answer a
+  reporter who is not signed in with
+  "You are signed out. Sign in, then send the report again." (401), and,
+  when reporting is not set up or the intake refuses the key, with
+  "Reports can't be sent from here at the moment. Copy the report and try again later." (503).
+  The status codes stay the same.
+- npm: `createBugReportRoute` takes a report with a summary and no
+  description, as the Go handler does. With neither, it refuses with
+  "A summary or a description is required." and the same status as before.
+- npm: `BugReport` from `/next` throws
+  "The report could not be filed. Copy it and try again." for a refusal with
+  no `detail`, instead of `HTTP <status>`.
+- Nothing is removed.
+
 ## v0.13.2
 
 - npm: the screenshot menu no longer closes when the page scrolls or resizes.

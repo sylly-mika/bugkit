@@ -59,7 +59,7 @@ describe("BugReport", () => {
     expect(form.get("area")).toBe(window.location.pathname);
     expect(form.get("version")).toBe("v9");
     expect(
-      await screen.findByText("Report sent. Its number is #7.", { selector: '[data-bugkit="notice-text"]' }),
+      await screen.findByText("Report sent. Its number is #7. The team will look at it next.", { selector: '[data-bugkit="notice-text"]' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -81,6 +81,39 @@ describe("BugReport", () => {
     expect(requestInit).toMatchObject({ headers: { Authorization: "Bearer t2" } });
     expect(init).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("An area is required.")).toBeInTheDocument();
+  });
+
+  it("C3: shows the plain sentence under the failure title when the refusal has no detail", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, _init?: RequestInit) => answer(500, { title: "Internal Server Error" })),
+    );
+
+    render(<BugReport />);
+    await fileAReport(user);
+
+    const line = await screen.findByText("The report could not be filed. Copy it and try again.");
+    expect(line.closest('[role="alert"]')).toHaveTextContent(defaultLabels.failureTitle);
+    expect(screen.queryByText(/HTTP \d/)).toBeNull();
+  });
+
+  it("keeps the sent view with the follow link the route answers with", async () => {
+    const user = userEvent.setup();
+    const follow = `https://tasks.example.com/follow/rf_${"b".repeat(43)}`;
+    vi.stubGlobal("fetch", vi.fn(async () => answer(201, { id: "a", number: 7, follow_url: follow })));
+
+    render(<BugReport />);
+    await fileAReport(user);
+
+    const link = await screen.findByRole("link", { name: "Follow this report" });
+    expect(link.getAttribute("href") === follow, "the link's href is not the follow link (<redacted>)").toBe(true);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(screen.getByText("The report number is #7. The team will look at it next.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Report sent. Its number is #7. The team will look at it next.", { selector: '[data-bugkit="notice-text"]' }),
+    ).toBeNull();
   });
 
   it("lists the reports through reportsEndpoint with init, and shows a failed list", async () => {
@@ -114,6 +147,32 @@ describe("BugReport", () => {
     await user.click(screen.getByRole("button", { name: `${defaultLabels.buttonLabel}, ${defaultLabels.buttonMenuHint}` }));
     await user.click(await screen.findByRole("menuitem", { name: defaultLabels.reportedIssues }));
     expect(await screen.findByRole("alert")).toHaveTextContent(defaultLabels.reportsFailed);
+  });
+
+  it("links a listed report to its page when the server's row carries follow_url", async () => {
+    const user = userEvent.setup();
+    const report = {
+      number: 5,
+      title: "Old bug",
+      status: "Done",
+      status_category: "done",
+      reporter_name: null,
+      reported_at: "2026-01-02T10:00:00Z",
+      updated_at: "2026-01-03T10:00:00Z",
+      follow_url: "https://tasks.example.test/w/demo/tasks/WEB-5",
+    };
+    const meta = { page: 1, per_page: 20, total: 1, total_pages: 1 };
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, _init?: RequestInit) => answer(200, { data: [report], meta })));
+
+    render(<BugReport reportsEndpoint="/api/v1/bug-reports" />);
+    await user.click(screen.getByRole("button", { name: `${defaultLabels.buttonLabel}, ${defaultLabels.buttonMenuHint}` }));
+    await user.click(await screen.findByRole("menuitem", { name: defaultLabels.reportedIssues }));
+
+    const link = await screen.findByRole("link", {
+      name: `${defaultLabels.reportsOpen} ${defaultLabels.followReportNote}`,
+    });
+    expect(link).toHaveAttribute("href", "https://tasks.example.test/w/demo/tasks/WEB-5");
+    expect(link).toHaveAttribute("target", "_blank");
   });
 
   it("offers no Reported issues item without reportsEndpoint", async () => {

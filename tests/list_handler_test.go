@@ -69,13 +69,13 @@ func TestListHandlerRefuses(t *testing.T) {
 		detail  string
 		wantLog []string
 	}{
-		{"no Who", nil, &fakeLister{}, 401, "Not authenticated.", nil},
-		{"Who refuses", noWho, &fakeLister{}, 401, "Not authenticated.", nil},
-		{"no Lister", whoMiky, nil, 503, "Bug reporting is not configured on this server.", nil},
+		{"no Who", nil, &fakeLister{}, 401, "You are signed out. Sign in, then send the report again.", nil},
+		{"Who refuses", noWho, &fakeLister{}, 401, "You are signed out. Sign in, then send the report again.", nil},
+		{"no Lister", whoMiky, nil, 503, "Reports can't be sent from here at the moment. Copy the report and try again later.", nil},
 		{"intake refuses the key", whoMiky, &fakeLister{err: &bugkit.SinkError{Status: 401}}, 503,
-			"Bug reporting is not configured on this server.", nil},
+			"Reports can't be sent from here at the moment. Copy the report and try again later.", nil},
 		{"intake forbids the key", whoMiky, &fakeLister{err: &bugkit.SinkError{Status: 403}}, 503,
-			"Bug reporting is not configured on this server.", nil},
+			"Reports can't be sent from here at the moment. Copy the report and try again later.", nil},
 		{"intake answers a conflict", whoMiky, &fakeLister{err: &bugkit.SinkError{Status: 409}}, 502,
 			"The reports could not be loaded.", []string{"bugkit: listing failed", "status=409"}},
 		{"intake fails", whoMiky, &fakeLister{err: &bugkit.SinkError{Status: 500}}, 502,

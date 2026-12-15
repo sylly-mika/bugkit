@@ -7,6 +7,7 @@ import { reportAsText } from "./payload.js";
 import type { BugReportContext, BugReportEnvironment } from "./payload.js";
 
 const DRAFT_KEY = "bugkit:draft:v1";
+const FOLLOW = `https://tasks.example.com/follow/rf_${"a".repeat(43)}`;
 
 // Every label is its own key, so an assertion names the string it means. The
 // one template that interpolates has to stay a template, and the counter has to
@@ -390,6 +391,85 @@ describe("BugReportDialog", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  async function sendFor(followUrl: string | undefined, overrides: Partial<Parameters<typeof BugReportDialog>[0]> = {}) {
+    const user = userEvent.setup();
+    const onSent = vi.fn();
+    const id = "0190d1c2-0000-7000-8000-000000000141";
+    const result = followUrl === undefined ? { id, number: 141 } : { id, number: 141, follow_url: followUrl };
+    const view = renderDialog({ submit: vi.fn().mockResolvedValue(result), onSent, ...overrides });
+    await user.type(screen.getByLabelText("summaryLabel"), "Export");
+    await user.click(screen.getByRole("button", { name: "bug.send" }));
+    return { ...view, onSent };
+  }
+
+  it("links the follow URL in a new window, described by its note", async () => {
+    await sendFor(FOLLOW, { classNames: { link: "app-link" } });
+
+    const link = await screen.findByRole("link", { name: "followReport" });
+    expect(link.getAttribute("href") === FOLLOW, "the link's href is not the follow link (<redacted>)").toBe(true);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link).toHaveAccessibleDescription("followReportNote");
+    expect(link).toHaveClass("app-link");
+    expect(link.closest('[role="status"]') === null, "the link sits inside the status region").toBe(true);
+    expect(screen.getByText("issue 141")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "close" })).toBeInTheDocument();
+  });
+
+  it.each<{ name: string; follow_url: string; href: string | null }>([
+    { name: "https", follow_url: FOLLOW, href: FOLLOW },
+    { name: "http", follow_url: "http://localhost:8080/follow/rf_x", href: "http://localhost:8080/follow/rf_x" },
+    { name: "javascript", follow_url: "javascript:alert(1)", href: null },
+    { name: "a relative path", follow_url: "/follow/rf_x", href: null },
+    { name: "ftp", follow_url: "ftp://tasks.example.com/follow/rf_x", href: null },
+    { name: "data", follow_url: "data:text/html,hi", href: null },
+    { name: "an empty string", follow_url: "", href: null },
+  ])("shows a follow link only for an http or https address: $name", async ({ follow_url, href }) => {
+    await sendFor(follow_url);
+
+    await screen.findByText("issue 141");
+    if (href === null) {
+      expect(screen.queryByRole("link")).toBeNull();
+    } else {
+      expect(
+        screen.getByRole("link", { name: "followReport" }).getAttribute("href") === href,
+        "the link's href is not the follow link (<redacted>)",
+      ).toBe(true);
+    }
+  });
+
+  it.each<{ name: string; follow_url: string | undefined; kept: boolean }>([
+    { name: "link", follow_url: FOLLOW, kept: true },
+    { name: "none", follow_url: undefined, kept: false },
+    { name: "unsafe", follow_url: "javascript:alert(1)", kept: false },
+  ])("under confirmation notice, keeps the sent view open only with a follow link: $name", async ({ follow_url, kept }) => {
+    const { onClose } = await sendFor(follow_url, { confirmation: "notice" });
+
+    if (kept) {
+      await screen.findByRole("link", { name: "followReport" });
+      expect(screen.getByText("issue 141")).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText("issue 141")).toBeNull();
+      expect(screen.queryByRole("link")).toBeNull();
+    }
+  });
+
+  it.each<{ name: string; follow_url: string | undefined; expected: { number: number; follow_url?: string } }>([
+    { name: "link", follow_url: FOLLOW, expected: { number: 141, follow_url: FOLLOW } },
+    { name: "none", follow_url: undefined, expected: { number: 141 } },
+    { name: "unsafe", follow_url: "javascript:alert(1)", expected: { number: 141 } },
+  ])("hands onSent the follow link only when the dialog shows it: $name", async ({ follow_url, expected }) => {
+    const { onSent } = await sendFor(follow_url);
+
+    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+    const sentWith = onSent.mock.calls[0][0];
+    expect(Object.keys(sentWith)).toEqual(Object.keys(expected));
+    expect(sentWith.number).toBe(141);
+    expect(sentWith.follow_url === expected.follow_url, "onSent got another follow link (<redacted>)").toBe(true);
+  });
+
   // jsdom paints nothing, but it does run the handlers — and the handlers are
   // where a drag used to take the whole panel down: React nulls currentTarget
   // once a handler returns, so reading the pointer position inside a state
@@ -547,7 +627,7 @@ describe("BugReportDialog", () => {
     const user = userEvent.setup();
     const submit = vi
       .fn()
-      .mockRejectedValue(new Error("Bug reporting is not configured on this server."));
+      .mockRejectedValue(new Error("Reports can't be sent from here at the moment. Copy the report and try again later."));
     renderDialog({ submit });
 
     await user.type(screen.getByLabelText("summaryLabel"), "Save");
@@ -555,9 +635,107 @@ describe("BugReportDialog", () => {
     await user.click(screen.getByRole("button", { name: "bug.send" }));
 
     expect(
-      await screen.findByText("Bug reporting is not configured on this server."),
+      await screen.findByText("Reports can't be sent from here at the moment. Copy the report and try again later."),
     ).toBeInTheDocument();
     expect(screen.getByText("failureTitle")).toBeInTheDocument();
+  });
+
+  async function fillAndSend(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText("summaryLabel"), "Save");
+    await user.type(screen.getByLabelText("bug.descriptionLabel"), "Nothing happens on Save");
+    await user.click(screen.getByRole("button", { name: "bug.send" }));
+  }
+
+  it.each<[string, Error, ResolvedBugReportLabels, string[], string]>([
+    ["a lost connection", new TypeError("Failed to fetch"), labels, ["failureTitle", "networkFailed"], "Failed to fetch"],
+    [
+      "the host's own networkFailed",
+      new TypeError("Failed to fetch"),
+      { ...labels, networkFailed: "No connection. Send it again later." },
+      ["failureTitle", "No connection. Send it again later."],
+      "networkFailed",
+    ],
+    [
+      "the server's sentence",
+      new Error("Too many bug reports. Try again in 13 seconds."),
+      labels,
+      ["failureTitle", "Too many bug reports. Try again in 13 seconds."],
+      "networkFailed",
+    ],
+  ])("shows %s under the failure title", async (_name, error, dialogLabels, shown, absent) => {
+    const user = userEvent.setup();
+    renderDialog({ submit: vi.fn().mockRejectedValue(error), labels: dialogLabels });
+
+    await fillAndSend(user);
+
+    const alert = await screen.findByRole("alert");
+    for (const text of shown) expect(alert).toHaveTextContent(text);
+    expect(screen.queryByText(absent)).toBeNull();
+  });
+
+  it("announces a failed send as an alert, keeps Sending… a status, and leaves the copy button outside both", async () => {
+    const user = userEvent.setup();
+    let fail: (error: unknown) => void = () => {};
+    const submit = vi.fn(() => new Promise<never>((_, reject) => (fail = reject)));
+    renderDialog({ submit });
+
+    await fillAndSend(user);
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+
+    // WHY: the zoom level is an <output>, so the editor holds a second status role.
+    const form = document.querySelector<HTMLElement>('[data-bugkit="form"]')!;
+    expect(within(within(form).getByRole("status")).getByText("sending")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await act(async () => fail(new Error("offline")));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("failureTitle");
+    expect(alert).toHaveTextContent("offline");
+    const status = within(form).getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    const copy = screen.getByRole("button", { name: "copyToClipboard" });
+    expect(alert).not.toContainElement(copy);
+    expect(status).not.toContainElement(copy);
+  });
+
+  it("puts a failed send first in the form column, under the header", async () => {
+    const user = userEvent.setup();
+    renderDialog({ submit: vi.fn().mockRejectedValue(new Error("offline")) });
+
+    await fillAndSend(user);
+
+    const alert = await screen.findByRole("alert");
+    const block = document.querySelector('[data-bugkit="form"]')!.firstElementChild;
+    expect(block).toContainElement(alert);
+    expect(block).toContainElement(screen.getByRole("button", { name: "copyToClipboard" }));
+    expect(
+      alert.compareDocumentPosition(screen.getByLabelText("summaryLabel")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("scrolls a failed send into view", async () => {
+    const saved = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      value: scrollIntoView,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const user = userEvent.setup();
+      renderDialog({ submit: vi.fn().mockRejectedValue(new Error("offline")) });
+
+      await fillAndSend(user);
+
+      await screen.findByRole("alert");
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" }));
+      expect(scrollIntoView.mock.contexts).toContain(
+        document.querySelector('[data-bugkit="form"]')!.firstElementChild,
+      );
+    } finally {
+      if (saved) Object.defineProperty(Element.prototype, "scrollIntoView", saved);
+      else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 
   it("falls back to a selectable textarea when the clipboard is unavailable", async () => {

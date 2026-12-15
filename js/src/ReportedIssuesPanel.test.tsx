@@ -29,6 +29,10 @@ const old: ReportedIssue = {
   updated_at: "2026-09-03T09:00:00Z",
 };
 
+const TASK_URL = "https://tasks.example.test/w/demo/tasks/WEB-12";
+const linked: ReportedIssue = { ...login, follow_url: TASK_URL };
+const openName = `${defaultLabels.reportsOpen} ${defaultLabels.followReportNote}`;
+
 const three: ReportedIssue = { ...login, number: 3, title: "Three", reporter_name: "Ben" };
 const two: ReportedIssue = { ...login, number: 2, title: "Two", reporter_name: "Cy" };
 
@@ -85,6 +89,100 @@ describe("ReportedIssuesPanel", () => {
 
     expect(within(dialog).queryByRole("button", { name: "Previous" })).toBeNull();
     expect(listReports.mock.calls).toEqual([[1]]);
+  });
+
+  it("links a row with a web follow_url to its report page in a new window", async () => {
+    const user = userEvent.setup();
+    const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>
+      answer([linked, old], { page: 1, per_page: 20, total: 2, total_pages: 1 }),
+    );
+    renderButton({ listReports });
+
+    const dialog = await openReports(user);
+    const table = await within(dialog).findByRole("table");
+    const [first, second] = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell"));
+
+    const link = within(first[0]).getByRole("link", { name: openName });
+    expect(link).toHaveAttribute("href", TASK_URL);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(first[0].textContent).toBe(`#12 Login fails ${openName}`);
+    expect(first).toHaveLength(5);
+    expect(within(second[0]).queryByRole("link")).toBeNull();
+    expect(second[0].textContent).toBe("#11 Old");
+    expect(within(dialog).getAllByRole("link")).toHaveLength(1);
+  });
+
+  it.each([
+    { name: "a script address", value: "javascript:alert(1)" },
+    { name: "another protocol", value: "ftp://tasks.example.test/w/demo/tasks/WEB-12" },
+    { name: "a path without a host", value: "/w/demo/tasks/WEB-12" },
+    { name: "empty", value: "" },
+    { name: "not a string", value: 42 as unknown as string },
+  ])("shows no link for a follow_url that is $name", async ({ value }) => {
+    const user = userEvent.setup();
+    const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>
+      answer([{ ...login, follow_url: value }], { page: 1, per_page: 20, total: 1, total_pages: 1 }),
+    );
+    renderButton({ listReports });
+
+    const dialog = await openReports(user);
+    await within(dialog).findByText("#12 Login fails");
+    expect(within(dialog).queryByRole("link")).toBeNull();
+    const row = within(within(dialog).getByRole("table")).getAllByRole("row")[1];
+    expect(within(row).getAllByRole("cell")[0].textContent).toBe("#12 Login fails");
+  });
+
+  it("gives the link the host's label and class", async () => {
+    const user = userEvent.setup();
+    const labels = { reportsOpen: "Open in Ino Tasks" };
+    const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>
+      answer([linked], { page: 1, per_page: 20, total: 1, total_pages: 1 }),
+    );
+    renderButton({ listReports, labels, classNames: { link: "app-link" } });
+
+    const dialog = await openReports(user);
+    const link = await within(dialog).findByRole("link", {
+      name: `${labels.reportsOpen} ${defaultLabels.followReportNote}`,
+    });
+    expect(link).toHaveClass("app-link");
+    expect(link).toHaveAttribute("data-bugkit", "link");
+    expect(link).toHaveAttribute("href", TASK_URL);
+    expect(within(dialog).queryByRole("link", { name: openName })).toBeNull();
+  });
+
+  it("tells screen readers the host's new-window note on the link", async () => {
+    const user = userEvent.setup();
+    const labels = { reportsOpen: "Atvērt ziņojumu", followReportNote: "Atveras jaunā logā." };
+    const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>
+      answer([linked], { page: 1, per_page: 20, total: 1, total_pages: 1 }),
+    );
+    renderButton({ listReports, labels });
+
+    const dialog = await openReports(user);
+    const link = await within(dialog).findByRole("link", {
+      name: `${labels.reportsOpen} ${labels.followReportNote}`,
+    });
+    expect(link).toHaveAttribute("href", TASK_URL);
+    expect(within(dialog).queryByText(defaultLabels.followReportNote)).toBeNull();
+  });
+
+  it("tells screen readers the link opens a new window, with no visible note on the row", async () => {
+    const user = userEvent.setup();
+    const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>
+      answer([linked], { page: 1, per_page: 20, total: 1, total_pages: 1 }),
+    );
+    renderButton({ listReports });
+
+    const dialog = await openReports(user);
+    const link = await within(dialog).findByRole("link", { name: openName });
+    const hidden = link.querySelector("span");
+    expect(hidden?.textContent).toBe(defaultLabels.followReportNote);
+    expect(hidden).toHaveStyle({ position: "absolute", width: "1px", height: "1px", overflow: "hidden" });
+    expect(within(dialog).getAllByText(defaultLabels.followReportNote)).toEqual([hidden]);
   });
 
   it("pages through the reports", async () => {
@@ -187,7 +285,7 @@ describe("ReportedIssuesPanel", () => {
     renderButton({ listReports });
 
     const dialog = await openReports(user);
-    expect(await within(dialog).findByText("No reports yet.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("No reports yet. Reports you send show here with their status.")).toBeInTheDocument();
   });
 
   it("closes on Close and on Escape, returning focus to the launcher, and Escape does not reach the host", async () => {
@@ -199,7 +297,7 @@ describe("ReportedIssuesPanel", () => {
     const launcher = screen.getByRole("button", { name: launcherName });
 
     const dialog = await openReports(user);
-    await within(dialog).findByText("No reports yet.");
+    await within(dialog).findByText("No reports yet. Reports you send show here with their status.");
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(launcher).toHaveFocus();

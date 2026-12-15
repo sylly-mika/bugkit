@@ -20,15 +20,15 @@ func ListHandler(cfg ListConfig) http.Handler {
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if cfg.Who == nil {
-			writeProblem(w, r, log, http.StatusUnauthorized, "Not authenticated.")
+			writeProblem(w, r, log, http.StatusUnauthorized, signedOutDetail)
 			return
 		}
 		if _, ok := cfg.Who(r); !ok {
-			writeProblem(w, r, log, http.StatusUnauthorized, "Not authenticated.")
+			writeProblem(w, r, log, http.StatusUnauthorized, signedOutDetail)
 			return
 		}
 		if cfg.Lister == nil {
-			writeProblem(w, r, log, http.StatusServiceUnavailable, "Bug reporting is not configured on this server.")
+			writeProblem(w, r, log, http.StatusServiceUnavailable, unavailableDetail)
 			return
 		}
 
@@ -47,7 +47,7 @@ func ListHandler(cfg ListConfig) http.Handler {
 				log.Error("bugkit: listing failed", "error", se.Error(), "status", se.Status)
 				switch se.Status {
 				case http.StatusUnauthorized, http.StatusForbidden:
-					writeProblem(w, r, log, http.StatusServiceUnavailable, "Bug reporting is not configured on this server.")
+					writeProblem(w, r, log, http.StatusServiceUnavailable, unavailableDetail)
 					return
 				}
 			} else {
