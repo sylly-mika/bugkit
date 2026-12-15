@@ -285,7 +285,7 @@ describe("ReportedIssuesPanel", () => {
     renderButton({ listReports });
 
     const dialog = await openReports(user);
-    expect(await within(dialog).findByText("No reports yet.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("No reports yet. Reports you send show here with their status.")).toBeInTheDocument();
   });
 
   it("closes on Close and on Escape, returning focus to the launcher, and Escape does not reach the host", async () => {
@@ -297,7 +297,7 @@ describe("ReportedIssuesPanel", () => {
     const launcher = screen.getByRole("button", { name: launcherName });
 
     const dialog = await openReports(user);
-    await within(dialog).findByText("No reports yet.");
+    await within(dialog).findByText("No reports yet. Reports you send show here with their status.");
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(launcher).toHaveFocus();

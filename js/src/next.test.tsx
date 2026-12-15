@@ -59,7 +59,7 @@ describe("BugReport", () => {
     expect(form.get("area")).toBe(window.location.pathname);
     expect(form.get("version")).toBe("v9");
     expect(
-      await screen.findByText("Report sent. Its number is #7.", { selector: '[data-bugkit="notice-text"]' }),
+      await screen.findByText("Report sent. Its number is #7. The team will look at it next.", { selector: '[data-bugkit="notice-text"]' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -94,10 +94,10 @@ describe("BugReport", () => {
     const link = await screen.findByRole("link", { name: "Follow this report" });
     expect(link.getAttribute("href") === follow, "the link's href is not the follow link (<redacted>)").toBe(true);
     expect(link.getAttribute("target")).toBe("_blank");
-    expect(screen.getByText("The report number is #7.")).toBeInTheDocument();
+    expect(screen.getByText("The report number is #7. The team will look at it next.")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(
-      screen.queryByText("Report sent. Its number is #7.", { selector: '[data-bugkit="notice-text"]' }),
+      screen.queryByText("Report sent. Its number is #7. The team will look at it next.", { selector: '[data-bugkit="notice-text"]' }),
     ).toBeNull();
   });
 

@@ -259,6 +259,12 @@ Three labels are new in v0.14.0. `followReport` is the text of the sent view's
 opens in a new window, and `reportsOpen` is the text of the "Open report" link
 of the reported issues list. A label set from v0.13.2 or earlier still works.
 
+In v0.14.0 some English defaults read plainer; the keys stay the same.
+`saved` says what the tab keeps, `sentNotice` and `filed` say what happens
+next, and the technical details, the bug impact choices and the screenshot
+tools use everyday words (`toolRedact` reads "Hide"). A label you pass
+keeps your text.
+
 **The follow link.** When the intake's key lets reporters join and the report
 names the reporter's email address, the answer carries `follow_url`, the page
 where the reporter can follow the report in Ino Tasks. The dialog then stays
@@ -281,7 +287,7 @@ ways to take the screenshot; the screenshot is not taken until one is chosen:
 
 - **Screenshot now** takes the screenshot at once, then opens the dialog.
 - **Screenshot in 3 seconds** counts down, then takes the screenshot.
-- **Screenshot on key press** takes the screenshot when S is pressed once the
+- **Screenshot when I press S** takes the screenshot when S is pressed once the
   page is arranged (S is ignored while typing in a field).
 - **Send without screenshot** opens the dialog with no screenshot.
 
@@ -721,8 +727,10 @@ See `CHANGELOG.md` for every change.
 
 - **To v0.14.0:** no change needed. Old intakes send no `follow_url`, and
   nothing changes. With an intake that sends one, the dialog stays open on its
-  sent view with the link, also when your `onSent` shows its own notice.
-  Change your install URL as in [Install](#install).
+  sent view with the link, also when your `onSent` shows its own notice. Some
+  English default texts changed: a label you pass keeps your text, and a test
+  that finds a default text by its words needs the new words. Change your
+  install URL as in [Install](#install).
 - **To v0.6.0:** no change needed. The new code is in the `./diagnostics`
   subpath and `allowedOrigins` is optional. Change your install URL as in
   [Install](#install).

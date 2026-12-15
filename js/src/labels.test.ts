@@ -1,5 +1,5 @@
 import type { BugReportDialogProps } from "./BugReportDialog.js";
-import { defaultLabels, formatFiled, mergeLabels, type BugReportKindLabels, type BugReportLabels } from "./labels.js";
+import { defaultLabels, defaultStatusLabels, formatFiled, mergeLabels, type BugReportKindLabels, type BugReportLabels } from "./labels.js";
 
 const v080Kind: BugReportKindLabels = {
   title: "t",
@@ -103,14 +103,57 @@ test("merges an app's kind labels over the defaults key by key", () => {
 test("the screenshot menu's English defaults read as they do", () => {
   expect(defaultLabels.screenshotNow).toBe("Screenshot now");
   expect(defaultLabels.screenshotInThreeSeconds).toBe("Screenshot in 3 seconds");
-  expect(defaultLabels.screenshotOnKeyPress).toBe("Screenshot on key press");
+  expect(defaultLabels.screenshotOnKeyPress).toBe("Screenshot when I press S");
   expect(defaultLabels.sendWithoutScreenshot).toBe("Send without screenshot");
   expect(defaultLabels.buttonMenuHint).toBe("choose how to take the screenshot");
 });
 
 test("puts the request number into the filed line", () => {
-  expect(formatFiled(defaultLabels.filed, 42)).toBe("The report number is #42.");
+  expect(formatFiled(defaultLabels.filed, 42)).toBe("The report number is #42. The team will look at it next.");
   expect(formatFiled("{number} and {number}", 7)).toBe("7 and 7");
+});
+
+test.each<[string, string, string]>([
+  ["bug.subtitle", defaultLabels.bug.subtitle, "Tell us what happened. You can draw on the screenshot to show where."],
+  ["bug.descriptionPlaceholder", defaultLabels.bug.descriptionPlaceholder, "What were you doing, what went wrong, and what did you expect?"],
+  ["bug.descriptionRequired", defaultLabels.bug.descriptionRequired, "Describe what happened."],
+  ["bug.impactWorkaround", defaultLabels.bug.impactWorkaround, "I can work around it"],
+  ["bug.impactCosmetic", defaultLabels.bug.impactCosmetic, "Small issue"],
+  ["feature.subtitle", defaultLabels.feature.subtitle, "Tell us what would help you. You can draw on the screenshot to show where."],
+  ["feature.descriptionRequired", defaultLabels.feature.descriptionRequired, "Describe what you would like."],
+  ["summaryRequired", defaultLabels.summaryRequired, "Add a summary."],
+  ["saved", defaultLabels.saved, "Your text is saved in this tab."],
+  ["technicalHint", defaultLabels.technicalHint, "Your browser, this page and the window size"],
+  ["contextRequestId", defaultLabels.contextRequestId, "Support reference"],
+  ["contextViewport", defaultLabels.contextViewport, "Window size"],
+  ["sharedHint", defaultLabels.sharedHint, "The screenshot and these details go to the team."],
+  ["sharedBody", defaultLabels.sharedBody, "The marked-up screenshot, your summary, description and answers, the technical details, and recent error messages from this page."],
+  ["sensitiveTitle", defaultLabels.sensitiveTitle, "Leave out private information"],
+  ["captureFallbackHint", defaultLabels.captureFallbackHint, "Paste a screenshot or upload one instead."],
+  ["toolRedact", defaultLabels.toolRedact, "Hide"],
+  ["sentNotice", formatFiled(defaultLabels.sentNotice, 42), "Report sent. Its number is #42. The team will look at it next."],
+  ["copyManually", defaultLabels.copyManually, "Copying is blocked in this browser. Select the text below and copy it."],
+  ["reportsEmpty", defaultLabels.reportsEmpty, "No reports yet. Reports you send show here with their status."],
+])("the default %s reads plainly", (_key, actual, expected) => {
+  expect(actual).toBe(expected);
+});
+
+const defaultTexts: string[] = [
+  ...Object.values(defaultLabels).filter((value): value is string => typeof value === "string"),
+  ...Object.values(defaultLabels.bug),
+  ...Object.values(defaultLabels.feature),
+  defaultLabels.characterCount(12, 5000),
+  defaultLabels.captureCountdown(3),
+  defaultLabels.zoomLevel(100),
+  ...Object.values(defaultStatusLabels),
+];
+
+test.each<[string, RegExp]>([
+  ["please", /\bplease\b/i],
+  ["Ctrl", /ctrl/i],
+  ["valid", /\b(in)?valid\b/i],
+])("no English default says %s", (_word, pattern) => {
+  expect(defaultTexts.filter((text) => pattern.test(text))).toEqual([]);
 });
 
 test("a v0.8.0 label literal still merges, with the v0.9.0 strings from the defaults", () => {

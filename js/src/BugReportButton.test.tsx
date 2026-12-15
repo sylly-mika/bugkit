@@ -5,7 +5,7 @@ import { getFontEmbedCSS, toPng } from "html-to-image";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BugReportButton } from "./BugReportButton.js";
 import { clearPageFonts } from "./capture.js";
-import { defaultLabels } from "./labels.js";
+import { defaultLabels, type BugReportLabelOverrides } from "./labels.js";
 import { BUGKIT_CSS } from "./theme.js";
 
 vi.mock("html-to-image", () => ({ toPng: vi.fn(), getFontEmbedCSS: vi.fn() }));
@@ -74,6 +74,22 @@ describe("BugReportButton", () => {
     await user.click(await screen.findByRole("menuitem", { name: defaultLabels.screenshotNow }));
 
     expect(await screen.findByRole("button", { name: defaultLabels.bug.send })).toBeInTheDocument();
+  });
+
+  it.each<[string, BugReportLabelOverrides | undefined, string, string]>([
+    ["the defaults", undefined, "Your text is saved in this tab.", "All changes saved"],
+    ["a host's own saved label", { saved: "All changes saved" }, "All changes saved", "Your text is saved in this tab."],
+  ])("shows the saved line from %s", async (_from, labels, shown, absent) => {
+    sessionStorage.clear();
+    const user = userEvent.setup();
+    render(<BugReportButton submit={vi.fn()} getContext={getContext} diagnostics={() => []} labels={labels} />);
+
+    await user.click(screen.getByRole("button", { name: launcherName }));
+    await user.click(await screen.findByRole("menuitem", { name: defaultLabels.sendWithoutScreenshot }));
+    await user.type(await screen.findByLabelText(defaultLabels.summaryLabel), "Export");
+
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(absent)).toBeNull();
   });
 
   it("shows the default text of the menu items when the host's label set predates them", async () => {
@@ -372,7 +388,7 @@ describe("BugReportButton", () => {
   });
 
   describe("a sent report", () => {
-    const noticeText = "Report sent. Its number is #141.";
+    const noticeText = "Report sent. Its number is #141. The team will look at it next.";
     const noticeSelector = '[data-bugkit="notice-text"]';
 
     beforeEach(() => {
@@ -614,7 +630,7 @@ describe("BugReportButton", () => {
       await sendReport(user);
 
       expect(await screen.findByText(defaultLabels.successTitle)).toBeInTheDocument();
-      expect(screen.getByText("The report number is #141.")).toBeInTheDocument();
+      expect(screen.getByText("The report number is #141. The team will look at it next.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: defaultLabels.close })).toBeInTheDocument();
       expect(screen.queryByText(noticeText, { selector: noticeSelector })).toBeNull();
     });
@@ -635,7 +651,7 @@ describe("BugReportButton", () => {
       expect(link.getAttribute("href") === FOLLOW, "the link's href is not the follow link (<redacted>)").toBe(true);
       expect(link).toHaveAccessibleDescription("Opens in a new window.");
       expect(screen.getByRole("dialog")).toBeInTheDocument();
-      expect(screen.getByText("The report number is #141.")).toBeInTheDocument();
+      expect(screen.getByText("The report number is #141. The team will look at it next.")).toBeInTheDocument();
       expect(screen.queryByText(noticeText, { selector: noticeSelector })).toBeNull();
 
       await user.click(screen.getByRole("button", { name: defaultLabels.close }));
