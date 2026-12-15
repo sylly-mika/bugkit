@@ -60,5 +60,6 @@ describe("package entry", () => {
   it("types the follow link as an optional string on the result and on a reported issue", () => {
     expectTypeOf<BugReportResult>().toEqualTypeOf<{ id: string; number: number; follow_url?: string }>();
     expectTypeOf<ReportedIssue["follow_url"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<ReportedIssue["reader_state"]>().toEqualTypeOf<"following" | "can_join" | "waiting" | "no_access" | undefined>();
   });
 });

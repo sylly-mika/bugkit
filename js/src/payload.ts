@@ -30,7 +30,7 @@ export function followHref(value: unknown): string | null {
   return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
 }
 
-/** One report in the intake's list, with the intake's follow link in follow_url when it sends one. */
+/** One report in the intake's list, with the intake's follow link in follow_url when it sends one, and the reader's state in reader_state when the app named the reader. */
 export type ReportedIssue = {
   number: number;
   title: string;
@@ -40,6 +40,7 @@ export type ReportedIssue = {
   reported_at: string;
   updated_at: string;
   follow_url?: string;
+  reader_state?: "following" | "can_join" | "waiting" | "no_access";
 };
 
 export type ReportedIssuesPage = {

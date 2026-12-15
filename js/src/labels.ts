@@ -128,6 +128,10 @@ export type BugReportLabels = {
   reportsOpen?: string;
   networkFailed?: string;
   shareTabNote?: string;
+  // WHY: optional so a v0.14.0 label literal still compiles; mergeLabels fills them from defaultLabels.
+  reportsFollow?: string;
+  reportsWaiting?: string;
+  reportsNoAccess?: string;
 };
 
 /** `BugReportLabels` with every key present, as the components read them. */
@@ -269,6 +273,9 @@ export const defaultLabels: ResolvedBugReportLabels = {
   followReport: "Follow this report",
   followReportNote: "Opens in a new window.",
   reportsOpen: "Open report",
+  reportsFollow: "Follow your report",
+  reportsWaiting: "Waiting for approval",
+  reportsNoAccess: "No access",
 };
 
 /** The app's strings over the English defaults. An explicit `undefined` keeps the default. */

@@ -32,6 +32,8 @@ const old: ReportedIssue = {
 const TASK_URL = "https://tasks.example.test/w/demo/tasks/WEB-12";
 const linked: ReportedIssue = { ...login, follow_url: TASK_URL };
 const openName = `${defaultLabels.reportsOpen} ${defaultLabels.followReportNote}`;
+const FOLLOW_URL = "https://tasks.example.test/follow-report/demo/WEB-12";
+const followName = `${defaultLabels.reportsFollow} ${defaultLabels.followReportNote}`;
 
 const three: ReportedIssue = { ...login, number: 3, title: "Three", reporter_name: "Ben" };
 const two: ReportedIssue = { ...login, number: 2, title: "Two", reporter_name: "Cy" };
@@ -183,6 +185,164 @@ describe("ReportedIssuesPanel", () => {
     expect(hidden?.textContent).toBe(defaultLabels.followReportNote);
     expect(hidden).toHaveStyle({ position: "absolute", width: "1px", height: "1px", overflow: "hidden" });
     expect(within(dialog).getAllByText(defaultLabels.followReportNote)).toEqual([hidden]);
+  });
+
+  it.each([
+    {
+      state: "following",
+      shows: "an open link",
+      issue: { ...login, reader_state: "following" as const, follow_url: TASK_URL },
+      link: { name: openName, href: TASK_URL },
+      cell: `#12 Login fails ${openName}`,
+    },
+    {
+      state: "can_join",
+      shows: "a follow link",
+      issue: { ...login, reader_state: "can_join" as const, follow_url: FOLLOW_URL },
+      link: { name: followName, href: FOLLOW_URL },
+      cell: `#12 Login fails ${followName}`,
+    },
+    {
+      state: "waiting",
+      shows: "the waiting text",
+      issue: { ...login, reader_state: "waiting" as const, follow_url: TASK_URL },
+      link: null,
+      cell: "#12 Login fails Waiting for approval",
+    },
+    {
+      state: "no_access",
+      shows: "the no-access text",
+      issue: { ...login, reader_state: "no_access" as const, follow_url: TASK_URL },
+      link: null,
+      cell: "#12 Login fails No access",
+    },
+  ])("shows a $state row as $shows", async ({ issue, link, cell }) => {
+    const user = userEvent.setup();
+    const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>
+      answer([issue], { page: 1, per_page: 20, total: 1, total_pages: 1 }),
+    );
+    renderButton({ listReports });
+
+    const dialog = await openReports(user);
+    const table = await within(dialog).findByRole("table");
+    const row = within(table).getAllByRole("row")[1];
+    expect(within(row).getAllByRole("cell")[0].textContent).toBe(cell);
+    if (link === null) {
+      expect(within(dialog).queryByRole("link")).toBeNull();
+      return;
+    }
+    const anchor = within(dialog).getByRole("link", { name: link.name });
+    expect(anchor).toHaveAttribute("href", link.href);
+    expect(anchor).toHaveAttribute("target", "_blank");
+    expect(anchor).toHaveAttribute("rel", "noopener noreferrer");
+    expect(within(dialog).getAllByRole("link")).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      state: "following",
+      name: "a script address",
+      issue: { ...login, reader_state: "following" as const, follow_url: "javascript:alert(1)" },
+    },
+    {
+      state: "can_join",
+      name: "a script address",
+      issue: { ...login, reader_state: "can_join" as const, follow_url: "javascript:alert(1)" },
+    },
+    { state: "can_join", name: "absent", issue: { ...login, reader_state: "can_join" as const } },
+  ])("shows nothing for a $state row whose follow_url is $name", async ({ issue }) => {
+    const user = userEvent.setup();
+    const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>
+      answer([issue], { page: 1, per_page: 20, total: 1, total_pages: 1 }),
+    );
+    renderButton({ listReports });
+
+    const dialog = await openReports(user);
+    await within(dialog).findByText("#12 Login fails");
+    expect(within(dialog).queryByRole("link")).toBeNull();
+    const row = within(within(dialog).getByRole("table")).getAllByRole("row")[1];
+    expect(within(row).getAllByRole("cell")[0].textContent).toBe("#12 Login fails");
+  });
+
+  it("shows today's link for a row whose reader_state it does not know", async () => {
+    const user = userEvent.setup();
+    const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>
+      answer(
+        [
+          { ...linked, reader_state: "pending" as unknown as ReportedIssue["reader_state"] },
+          { ...old, reader_state: "pending" as unknown as ReportedIssue["reader_state"] },
+        ],
+        { page: 1, per_page: 20, total: 2, total_pages: 1 },
+      ),
+    );
+    renderButton({ listReports });
+
+    const dialog = await openReports(user);
+    const table = await within(dialog).findByRole("table");
+    const [first, second] = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell"));
+    const link = within(first[0]).getByRole("link", { name: openName });
+    expect(link).toHaveAttribute("href", TASK_URL);
+    expect(second[0].textContent).toBe("#11 Old");
+    expect(within(dialog).getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("shows the host's labels for the follow, waiting and no-access rows", async () => {
+    const user = userEvent.setup();
+    const labels = {
+      reportsFollow: "Sekot ziņojumam",
+      reportsWaiting: "Gaida apstiprinājumu",
+      reportsNoAccess: "Nav piekļuves",
+    };
+    const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>
+      answer(
+        [
+          { ...three, reader_state: "can_join", follow_url: FOLLOW_URL },
+          { ...two, reader_state: "waiting" },
+          { ...login, reader_state: "no_access" },
+        ],
+        { page: 1, per_page: 20, total: 3, total_pages: 1 },
+      ),
+    );
+    renderButton({ listReports, labels });
+
+    const dialog = await openReports(user);
+    const table = await within(dialog).findByRole("table");
+    const [, second, third] = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell"));
+    const link = within(dialog).getByRole("link", { name: `Sekot ziņojumam ${defaultLabels.followReportNote}` });
+    expect(link).toHaveAttribute("href", FOLLOW_URL);
+    expect(second[0].textContent).toBe("#2 Two Gaida apstiprinājumu");
+    expect(third[0].textContent).toBe("#12 Login fails Nav piekļuves");
+    expect(within(dialog).queryByText("Waiting for approval")).toBeNull();
+    expect(within(dialog).queryByText("No access")).toBeNull();
+    expect(within(dialog).queryByRole("link", { name: followName })).toBeNull();
+  });
+
+  it("marks a state text with the muted part and the host's class", async () => {
+    const user = userEvent.setup();
+    const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>
+      answer(
+        [
+          { ...two, reader_state: "waiting" },
+          { ...login, reader_state: "can_join", follow_url: FOLLOW_URL },
+        ],
+        { page: 1, per_page: 20, total: 2, total_pages: 1 },
+      ),
+    );
+    renderButton({ listReports, classNames: { muted: "app-muted", link: "app-link" } });
+
+    const dialog = await openReports(user);
+    const text = await within(dialog).findByText("Waiting for approval");
+    expect(text).toHaveAttribute("data-bugkit", "muted");
+    expect(text).toHaveClass("app-muted");
+    const link = within(dialog).getByRole("link", { name: followName });
+    expect(link).toHaveAttribute("data-bugkit", "link");
+    expect(link).toHaveClass("app-link");
   });
 
   it("pages through the reports", async () => {

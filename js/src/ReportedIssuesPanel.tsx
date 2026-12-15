@@ -13,6 +13,32 @@ type View = {
   data: ReportedIssue[];
 };
 
+export type RowAction = { href: string; label: string } | { text: string } | null;
+
+export function rowAction(
+  issue: ReportedIssue,
+  labels: Pick<ResolvedBugReportLabels, "reportsOpen" | "reportsFollow" | "reportsWaiting" | "reportsNoAccess">,
+): RowAction {
+  switch (issue.reader_state) {
+    case "following": {
+      const href = followHref(issue.follow_url);
+      return href !== null ? { href, label: labels.reportsOpen } : null;
+    }
+    case "can_join": {
+      const href = followHref(issue.follow_url);
+      return href !== null ? { href, label: labels.reportsFollow } : null;
+    }
+    case "waiting":
+      return { text: labels.reportsWaiting };
+    case "no_access":
+      return { text: labels.reportsNoAccess };
+    default: {
+      const href = followHref(issue.follow_url);
+      return href !== null ? { href, label: labels.reportsOpen } : null;
+    }
+  }
+}
+
 export function ReportedIssuesPanel(props: {
   listReports: ReportedIssuesList;
   labels: ResolvedBugReportLabels;
@@ -114,19 +140,24 @@ export function ReportedIssuesPanel(props: {
             </thead>
             <tbody>
               {view.data.map((issue) => {
-                const href = followHref(issue.follow_url);
+                const action = rowAction(issue, labels);
                 return (
                   <tr key={issue.number}>
                     <td>
                       {`#${issue.number} ${issue.title}`}
-                      {href !== null ? (
+                      {action !== null && "href" in action ? (
                         <>
                           {" "}
-                          <a href={href} target="_blank" rel="noopener noreferrer" {...partProps(classNames, "link")}>
-                            {labels.reportsOpen}
+                          <a href={action.href} target="_blank" rel="noopener noreferrer" {...partProps(classNames, "link")}>
+                            {action.label}
                             {" "}
                             <span style={VISUALLY_HIDDEN}>{labels.followReportNote}</span>
                           </a>
+                        </>
+                      ) : action !== null && "text" in action ? (
+                        <>
+                          {" "}
+                          <span {...partProps(classNames, "muted")}>{action.text}</span>
                         </>
                       ) : null}
                     </td>
