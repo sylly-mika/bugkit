@@ -16,14 +16,15 @@ vi.mock("./BugReportButton.js", () => ({
 
 const FOLLOW_URL = `https://tasks.test/follow/rf_${Math.random().toString(36).slice(2)}`;
 
-async function submitAnswer(answer: unknown): Promise<BugReportResult> {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response(JSON.stringify(answer), { status: 201, headers: { "content-type": "application/json" } })),
-  );
+async function submitWith(response: Response): Promise<BugReportResult> {
+  vi.stubGlobal("fetch", vi.fn(async () => response));
   render(<BugReport endpoint="/x" />);
   if (button.props === null) throw new Error("BugReport rendered no button");
   return button.props.submit(new FormData());
+}
+
+async function submitAnswer(answer: unknown): Promise<BugReportResult> {
+  return submitWith(new Response(JSON.stringify(answer), { status: 201, headers: { "content-type": "application/json" } }));
 }
 
 afterEach(() => {
@@ -49,5 +50,16 @@ describe("BugReport submit", () => {
     { name: "null", answer: { id: "a", number: 7, follow_url: null } },
   ])("leaves follow_url out when the answer has $name", async ({ answer }) => {
     expect(await submitAnswer(answer)).toStrictEqual({ id: "a", number: 7 });
+  });
+
+  it.each([
+    { name: "no detail", status: 500, body: JSON.stringify({ title: "Internal Server Error" }) },
+    { name: "a body that is not JSON", status: 502, body: "Bad Gateway" },
+    { name: "an empty detail", status: 422, body: JSON.stringify({ detail: "" }) },
+    { name: "a detail that is not a string", status: 400, body: JSON.stringify({ detail: 5 }) },
+  ])("throws the plain sentence for a refusal with $name", async ({ status, body }) => {
+    await expect(submitWith(new Response(body, { status }))).rejects.toThrow(
+      new Error("The report could not be filed. Copy it and try again."),
+    );
   });
 });

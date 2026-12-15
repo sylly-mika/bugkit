@@ -12,6 +12,7 @@ import type {
 export type { BugReportClassNames } from "./theme.js";
 
 const REPORTS_TIMEOUT_MS = 30_000;
+const FILING_FAILED = "The report could not be filed. Copy it and try again.";
 
 export type BugReportProps = Omit<BugReportButtonProps, "submit" | "getContext"> & {
   endpoint?: string;
@@ -49,7 +50,7 @@ export function BugReport({
       return result;
     }
     const detail = body?.detail;
-    throw new Error(typeof detail === "string" && detail !== "" ? detail : `HTTP ${response.status}`);
+    throw new Error(typeof detail === "string" && detail !== "" ? detail : FILING_FAILED);
   };
 
   const listReports: ReportedIssuesList = async (page) => {

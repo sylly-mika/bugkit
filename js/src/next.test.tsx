@@ -83,6 +83,21 @@ describe("BugReport", () => {
     expect(await screen.findByText("An area is required.")).toBeInTheDocument();
   });
 
+  it("C3: shows the plain sentence under the failure title when the refusal has no detail", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, _init?: RequestInit) => answer(500, { title: "Internal Server Error" })),
+    );
+
+    render(<BugReport />);
+    await fileAReport(user);
+
+    const line = await screen.findByText("The report could not be filed. Copy it and try again.");
+    expect(line.closest('[role="alert"]')).toHaveTextContent(defaultLabels.failureTitle);
+    expect(screen.queryByText(/HTTP \d/)).toBeNull();
+  });
+
   it("keeps the sent view with the follow link the route answers with", async () => {
     const user = userEvent.setup();
     const follow = `https://tasks.example.com/follow/rf_${"b".repeat(43)}`;

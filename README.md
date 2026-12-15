@@ -116,7 +116,7 @@ const submit: BugReportSubmit = async (form) => {
     credentials: "include",
   });
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(body?.detail ?? `HTTP ${res.status}`);
+  if (!res.ok) throw new Error(body?.detail ?? "The report could not be filed. Copy it and try again.");
   return body; // { id, number, follow_url? }
 };
 
@@ -220,8 +220,8 @@ throws when the request cannot reach the server, shows the `networkFailed`
 label instead of its message. Every refusal from bugkit's servers is a JSON
 body whose `detail` is a sentence written for the reporter, with no secret in
 it, so throw `new Error(body.detail)` as in the minimal example. `BugReport`
-from `/next` already does this, and falls back to `HTTP <status>` when the body
-has no `detail`.
+from `/next` already does this, and when the body has no `detail` it throws
+"The report could not be filed. Copy it and try again." instead.
 
 ## Limit reports per reporter
 
