@@ -45,7 +45,7 @@ const UPSTREAM_TIMEOUT_MS = 30_000;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const BUG_KINDS = ["bug", "feature"];
 const BUG_IMPACTS = ["blocks", "workaround", "cosmetic"];
-const NOT_CONFIGURED = "Bug reporting is not configured on this server.";
+const NOT_CONFIGURED = "Reports can't be sent from here at the moment. Copy the report and try again later.";
 const FILING_FAILED = "The report could not be filed. Copy it and try again.";
 const BODY_TOO_LARGE = "The report is larger than 6 MiB.";
 const ORIGIN_REJECTED = "This origin may not file bug reports.";
@@ -67,7 +67,7 @@ async function handle(options: BugReportRouteOptions, request: Request): Promise
   }
   const reporter = await options.reporter(request);
   if (!reporter) {
-    throw new Refusal(401, "Not authenticated.");
+    throw new Refusal(401, "You are signed out. Sign in, then send the report again.");
   }
   if (!options.intakeUrl || !options.intakeKey) {
     throw new Refusal(503, NOT_CONFIGURED);
@@ -154,8 +154,8 @@ async function checkFields(form: FormData, request: Request): Promise<Checked> {
     throw new Refusal(422, "Summary must be at most 200 characters.");
   }
   const description = text(form, "description");
-  if (description === "") {
-    throw new Refusal(422, "A description is required.");
+  if (summary === "" && description === "") {
+    throw new Refusal(422, "A summary or a description is required.");
   }
   if (codePoints(description) > 5000) {
     throw new Refusal(422, "Description must be at most 5000 characters.");

@@ -525,8 +525,10 @@ reports, with the key sent only in the `Authorization` header.
 `bugkit.ListHandler(bugkit.ListConfig{Who, Lister, Logger})` serves that list
 as `GET /api/v1/bug-reports?page=<n>` (the page defaults to 1), with the key
 kept on the server. `Who` is the callback from `bugkit.Config`; `Lister` is
-your `intake.Client`. `ListHandler` answers 401 `Not authenticated.` for no
-signed-in reporter, 503 `Bug reporting is not configured on this server.` when
+your `intake.Client`. `ListHandler` answers 401
+`You are signed out. Sign in, then send the report again.` for no signed-in
+reporter, 503
+`Reports can't be sent from here at the moment. Copy the report and try again later.` when
 `Lister` is nil or the intake refuses the key, and 502 `The reports could not
 be loaded.` for any other failure. A 200 answer is the intake's JSON page.
 `Who` must admit only the people who may read the list; a `Who` that admits any signed-in reporter shows them every report of the project.
@@ -711,14 +713,14 @@ the body.
 
 | Case | Status | `detail` |
 |---|---|---|
-| `Who` returns false / `reporter` returns `null` | 401 | `Not authenticated.` |
-| No sink (Go), or empty `intakeUrl` or `intakeKey` (Next.js) | 503 | `Bug reporting is not configured on this server.` |
+| `Who` returns false / `reporter` returns `null` | 401 | `You are signed out. Sign in, then send the report again.` |
+| No sink (Go), or empty `intakeUrl` or `intakeKey` (Next.js) | 503 | `Reports can't be sent from here at the moment. Copy the report and try again later.` |
 | Reporter over the limit | 429, `Retry-After` | `Too many bug reports. Try again in <n> seconds.` |
 | Body is not a readable multipart form | 400 | `The report body is not a readable multipart form.` |
 | Body or screenshot too large | 413 | `The report is larger than …` / `The screenshot is larger than …` |
 | A part is missing or invalid | 422 | One sentence naming the part, for example `A summary or a description is required.` |
 | Intake answered 429 | 429, intake's `Retry-After` (60 s if none usable) | `Too many bug reports. Try again in <n> seconds.` |
-| Intake answered 401, 403 or 409 (bad or revoked key, archived project) | 503 | `Bug reporting is not configured on this server.` |
+| Intake answered 401, 403 or 409 (bad or revoked key, archived project) | 503 | `Reports can't be sent from here at the moment. Copy the report and try again later.` |
 | Intake failed otherwise, or no answer within 30 s | 502 | `The report could not be filed. Copy it and try again.` |
 | Filed | 201 | body `{"id": "<task uuid>", "number": <task number>}`, plus `"follow_url"` when the intake sends one |
 

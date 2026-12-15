@@ -96,7 +96,7 @@ describe("createBugReportRoute", () => {
 
     const res = await send(route, good());
 
-    await expectProblem(res, 401, "Unauthorized", "Not authenticated.");
+    await expectProblem(res, 401, "Unauthorized", "You are signed out. Sign in, then send the report again.");
     expect(upstream).not.toHaveBeenCalled();
   });
 
@@ -105,7 +105,7 @@ describe("createBugReportRoute", () => {
 
     const res = await send(route, good());
 
-    await expectProblem(res, 503, "Service Unavailable", "Bug reporting is not configured on this server.");
+    await expectProblem(res, 503, "Service Unavailable", "Reports can't be sent from here at the moment. Copy the report and try again later.");
     expect(upstream).not.toHaveBeenCalled();
   });
 
@@ -247,10 +247,23 @@ describe("createBugReportRoute", () => {
     expect(upstreamForm().get("kind")).toBe("bug");
   });
 
+  it("S9: relays a summary-only report with an empty description", async () => {
+    const route = routeWith({});
+    const form = good();
+    form.set("description", "   ");
+
+    const res = await send(route, form);
+
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: "r-1", number: 42 });
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(upstreamForm().get("summary")).toBe("Crash");
+    expect(upstreamForm().get("description")).toBe("");
+  });
+
   it.each([
     { name: "kind", field: "kind", value: "nope", detail: "Kind must be bug or feature." },
     { name: "summary over 200", field: "summary", value: "x".repeat(201), detail: "Summary must be at most 200 characters." },
-    { name: "empty description", field: "description", value: "", detail: "A description is required." },
     { name: "description over 5000", field: "description", value: "x".repeat(5001), detail: "Description must be at most 5000 characters." },
     { name: "unknown impact", field: "impact", value: "urgent", detail: "Impact must be one of blocks, workaround or cosmetic." },
     { name: "empty area", field: "area", value: "", detail: "An area is required." },
@@ -275,6 +288,21 @@ describe("createBugReportRoute", () => {
     const res = await send(route, form);
 
     await expectProblem(res, 422, "Unprocessable Entity", detail);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "neither a summary nor a description", summary: "", description: "" },
+    { name: "only blanks in both", summary: "  ", description: " \n\t " },
+  ])("S6b: refuses a report with $name with 422 and does not call the intake", async ({ summary, description }) => {
+    const route = routeWith({});
+    const form = good();
+    form.set("summary", summary);
+    form.set("description", description);
+
+    const res = await send(route, form);
+
+    await expectProblem(res, 422, "Unprocessable Entity", "A summary or a description is required.");
     expect(upstream).not.toHaveBeenCalled();
   });
 
@@ -345,9 +373,9 @@ describe("createBugReportRoute", () => {
     { name: "429 with Retry-After 7", status: 429, headers: { "retry-after": "7" }, http: 429, retry: "7", detail: "Too many bug reports. Try again in 7 seconds." },
     { name: "429 with Retry-After 7s", status: 429, headers: { "retry-after": "7s" }, http: 429, retry: "60", detail: "Too many bug reports. Try again in 60 seconds." },
     { name: "429 without Retry-After", status: 429, headers: {}, http: 429, retry: "60", detail: "Too many bug reports. Try again in 60 seconds." },
-    { name: "401", status: 401, headers: {}, http: 503, retry: null, detail: "Bug reporting is not configured on this server." },
-    { name: "403", status: 403, headers: {}, http: 503, retry: null, detail: "Bug reporting is not configured on this server." },
-    { name: "409", status: 409, headers: {}, http: 503, retry: null, detail: "Bug reporting is not configured on this server." },
+    { name: "401", status: 401, headers: {}, http: 503, retry: null, detail: "Reports can't be sent from here at the moment. Copy the report and try again later." },
+    { name: "403", status: 403, headers: {}, http: 503, retry: null, detail: "Reports can't be sent from here at the moment. Copy the report and try again later." },
+    { name: "409", status: 409, headers: {}, http: 503, retry: null, detail: "Reports can't be sent from here at the moment. Copy the report and try again later." },
     { name: "500", status: 500, headers: {}, http: 502, retry: null, detail: "The report could not be filed. Copy it and try again." },
     { name: "302", status: 302, headers: { location: "https://elsewhere.test/" }, http: 502, retry: null, detail: "The report could not be filed. Copy it and try again." },
     { name: "201 with no id", status: 201, headers: {}, body: "{}", http: 502, retry: null, detail: "The report could not be filed. Copy it and try again." },

@@ -627,7 +627,7 @@ describe("BugReportDialog", () => {
     const user = userEvent.setup();
     const submit = vi
       .fn()
-      .mockRejectedValue(new Error("Bug reporting is not configured on this server."));
+      .mockRejectedValue(new Error("Reports can't be sent from here at the moment. Copy the report and try again later."));
     renderDialog({ submit });
 
     await user.type(screen.getByLabelText("summaryLabel"), "Save");
@@ -635,7 +635,7 @@ describe("BugReportDialog", () => {
     await user.click(screen.getByRole("button", { name: "bug.send" }));
 
     expect(
-      await screen.findByText("Bug reporting is not configured on this server."),
+      await screen.findByText("Reports can't be sent from here at the moment. Copy the report and try again later."),
     ).toBeInTheDocument();
     expect(screen.getByText("failureTitle")).toBeInTheDocument();
   });
