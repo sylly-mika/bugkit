@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/textproto"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -346,5 +347,107 @@ func TestRelayDropsANonStringFollowURL(t *testing.T) {
 	}
 	if got, ok := page.Data[0]["follow_url"]; ok {
 		t.Fatalf("row follow_url = %s, want no key", got)
+	}
+}
+
+func TestRelayListSendsTheReaderAndPassesItsState(t *testing.T) {
+	var mu sync.Mutex
+	var query string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		query = r.URL.RawQuery
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"data":[{"number":12,"title":"Login fails","status":"Done","status_category":"done","reporter_name":null,"reported_at":"2026-10-20T10:00:00Z","updated_at":"2026-10-21T10:00:00Z","follow_url":"`+taskLink+`","reader_state":"following"},{"number":11,"title":"Export is slow","status":"Triage","status_category":"triage","reporter_name":"Ann Lee","reported_at":"2026-10-19T10:00:00Z","updated_at":"2026-10-19T11:00:00Z","reader_state":"waiting"}],"meta":{"page":1,"per_page":20,"total":2,"total_pages":1}}`)
+	}))
+	defer srv.Close()
+
+	h := bugkit.ListHandler(bugkit.ListConfig{
+		Lister: intake.New(srv.URL+intakePath, testKey()),
+		Who: func(*http.Request) (bugkit.Reporter, bool) {
+			return bugkit.Reporter{ID: "u-7", Email: "ann@example.com"}, true
+		},
+	})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/?page=1", nil))
+
+	mu.Lock()
+	got := query
+	mu.Unlock()
+	if want := "page=1&per_page=20&reporter_email=ann%40example.com"; got != want {
+		t.Fatalf("intake query = %q, want %q", got, want)
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status = %d, want 200; body %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "ann@example.com") {
+		t.Fatalf("list body holds the reader's address: %s", rec.Body.String())
+	}
+	var page struct {
+		Data []map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatalf("body is not a report page: %v", err)
+	}
+	if len(page.Data) != 2 {
+		t.Fatalf("rows = %d, want 2", len(page.Data))
+	}
+	if got := string(page.Data[0]["reader_state"]); got != `"following"` {
+		t.Fatalf("row 12 reader_state = %s, want %q", got, "following")
+	}
+	if got := string(page.Data[0]["follow_url"]); got != `"`+taskLink+`"` {
+		t.Fatalf("row 12 follow_url = %s, want %q", got, taskLink)
+	}
+	if got := string(page.Data[1]["reader_state"]); got != `"waiting"` {
+		t.Fatalf("row 11 reader_state = %s, want %q", got, "waiting")
+	}
+	if got, ok := page.Data[1]["follow_url"]; ok {
+		t.Fatalf("row 11 follow_url = %s, want no key", got)
+	}
+}
+
+func TestRelayListWithoutAnEmailIsUnchanged(t *testing.T) {
+	var mu sync.Mutex
+	var query string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		query = r.URL.RawQuery
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"data":[{"number":12,"title":"Login fails","status":"Done","status_category":"done","reporter_name":null,"reported_at":"2026-10-20T10:00:00Z","updated_at":"2026-10-21T10:00:00Z"}],"meta":{"page":1,"per_page":20,"total":1,"total_pages":1}}`)
+	}))
+	defer srv.Close()
+
+	h := bugkit.ListHandler(bugkit.ListConfig{
+		Lister: intake.New(srv.URL+intakePath, testKey()),
+		Who: func(*http.Request) (bugkit.Reporter, bool) {
+			return bugkit.Reporter{ID: "u-7"}, true
+		},
+	})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/?page=1", nil))
+
+	mu.Lock()
+	got := query
+	mu.Unlock()
+	if want := "page=1&per_page=20"; got != want {
+		t.Fatalf("intake query = %q, want %q", got, want)
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status = %d, want 200; body %s", rec.Code, rec.Body.String())
+	}
+	var page struct {
+		Data []map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatalf("body is not a report page: %v", err)
+	}
+	if len(page.Data) != 1 {
+		t.Fatalf("rows = %d, want 1", len(page.Data))
+	}
+	if got, ok := page.Data[0]["reader_state"]; ok {
+		t.Fatalf("row reader_state = %s, want no key", got)
 	}
 }

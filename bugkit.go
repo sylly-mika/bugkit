@@ -90,6 +90,8 @@ type ReportSummary struct {
 	ReportedAt     time.Time `json:"reported_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 	FollowURL      string    `json:"follow_url,omitempty"`
+	// ReaderState is where the reader named to ListFor stands on the report: "following", "can_join", "waiting" or "no_access". Empty when no reader was named.
+	ReaderState string `json:"reader_state,omitempty"`
 }
 
 // PageMeta describes where a page sits in the list.
@@ -111,8 +113,15 @@ type Lister interface {
 	List(ctx context.Context, page int) (ReportPage, error)
 }
 
+// ReaderLister lists the reports as Lister does, for one reader: each row may
+// carry that reader's ReaderState. The reader comes from ListConfig.Who.
+type ReaderLister interface {
+	ListFor(ctx context.Context, page int, reader Reporter) (ReportPage, error)
+}
+
 // ListConfig configures ListHandler. A nil Who answers 401 to every request,
 // and a nil Lister answers 503. Logger defaults to slog.Default().
+// A Lister that is also a ReaderLister is asked for the signed-in reader.
 type ListConfig struct {
 	Lister Lister
 	Who    func(*http.Request) (Reporter, bool)

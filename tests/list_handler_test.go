@@ -26,6 +26,110 @@ func (l *fakeLister) List(_ context.Context, page int) (bugkit.ReportPage, error
 	return l.page, l.err
 }
 
+func whoReader(*http.Request) (bugkit.Reporter, bool) {
+	return bugkit.Reporter{ID: "u-7", Name: "Ann Lee", Email: "ann@example.com"}, true
+}
+
+// fakeReaderLister is a fakeLister that is also a ReaderLister: ListFor records
+// the page and the reader and answers with forPage and forErr.
+type fakeReaderLister struct {
+	fakeLister
+	readers  []bugkit.Reporter
+	forPages []int
+	forPage  bugkit.ReportPage
+	forErr   error
+}
+
+func (l *fakeReaderLister) ListFor(_ context.Context, page int, reader bugkit.Reporter) (bugkit.ReportPage, error) {
+	l.forPages = append(l.forPages, page)
+	l.readers = append(l.readers, reader)
+	return l.forPage, l.forErr
+}
+
+func TestListHandlerAsksAReaderListerForTheReader(t *testing.T) {
+	want := bugkit.Reporter{ID: "u-7", Name: "Ann Lee", Email: "ann@example.com"}
+	cases := []struct {
+		name    string
+		fake    *fakeReaderLister
+		status  int
+		detail  string
+		wantLog []string
+	}{
+		{"a page", &fakeReaderLister{forPage: bugkit.ReportPage{Data: []bugkit.ReportSummary{{
+			Number: 12, Title: "Login fails", FollowURL: "https://tasks.example.test/follow-report/demo/APP-12", ReaderState: "can_join",
+		}}}}, http.StatusOK, "", nil},
+		{"intake forbids the key", &fakeReaderLister{forErr: &bugkit.SinkError{Status: 403}}, 503,
+			"Reports can't be sent from here at the moment. Copy the report and try again later.", nil},
+		{"intake fails", &fakeReaderLister{forErr: &bugkit.SinkError{Status: 500}}, 502,
+			"The reports could not be loaded.", []string{"bugkit: listing failed", "status=500"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			cfg := bugkit.ListConfig{Lister: tc.fake, Who: whoReader, Logger: slog.New(slog.NewTextHandler(&buf, nil))}
+			rec := httptest.NewRecorder()
+			bugkit.ListHandler(cfg).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?page=3", nil))
+			if tc.status == http.StatusOK {
+				if rec.Code != http.StatusOK {
+					t.Fatalf("status = %d, want 200\n%s", rec.Code, rec.Body.String())
+				}
+				if !strings.Contains(rec.Body.String(), `"reader_state":"can_join"`) {
+					t.Errorf("body lacks the reader_state: %s", rec.Body.String())
+				}
+			} else {
+				assertProblem(t, rec, tc.status, tc.detail)
+			}
+			if len(tc.fake.forPages) != 1 || tc.fake.forPages[0] != 3 {
+				t.Errorf("ListFor asked for %v, want [3]", tc.fake.forPages)
+			}
+			if len(tc.fake.readers) != 1 || tc.fake.readers[0] != want {
+				t.Errorf("ListFor got readers %+v, want [%+v]", tc.fake.readers, want)
+			}
+			if len(tc.fake.pages) != 0 {
+				t.Errorf("List was called for %v, want no call", tc.fake.pages)
+			}
+			for _, line := range tc.wantLog {
+				if !strings.Contains(buf.String(), line) {
+					t.Errorf("log lacks %q:\n%s", line, buf.String())
+				}
+			}
+		})
+	}
+}
+
+func TestListHandlerListsWithoutAReader(t *testing.T) {
+	t.Run("a ReaderLister and no email", func(t *testing.T) {
+		noEmail := func(*http.Request) (bugkit.Reporter, bool) {
+			return bugkit.Reporter{ID: "u-7", Name: "Ann Lee"}, true
+		}
+		fake := &fakeReaderLister{}
+		rec := httptest.NewRecorder()
+		bugkit.ListHandler(bugkit.ListConfig{Lister: fake, Who: noEmail}).
+			ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?page=2", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if len(fake.pages) != 1 || fake.pages[0] != 2 {
+			t.Errorf("List asked for %v, want [2]", fake.pages)
+		}
+		if len(fake.forPages) != 0 || len(fake.readers) != 0 {
+			t.Errorf("ListFor was called for %v, want no call", fake.forPages)
+		}
+	})
+	t.Run("a custom Lister", func(t *testing.T) {
+		fake := &fakeLister{}
+		rec := httptest.NewRecorder()
+		bugkit.ListHandler(bugkit.ListConfig{Lister: fake, Who: whoReader}).
+			ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?page=2", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if len(fake.pages) != 1 || fake.pages[0] != 2 {
+			t.Errorf("List asked for %v, want [2]", fake.pages)
+		}
+	})
+}
+
 func TestListHandlerForwardsThePage(t *testing.T) {
 	cases := []struct {
 		name, target string

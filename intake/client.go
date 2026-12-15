@@ -116,6 +116,29 @@ func (f *followURL) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+type readerState string
+
+// WHY: only the four states the intake documents are kept; any other value becomes "", so the row still arrives and shows as before.
+func (s *readerState) UnmarshalJSON(b []byte) error {
+	var v string
+	if json.Unmarshal(b, &v) == nil {
+		switch v {
+		case "following", "can_join", "waiting", "no_access":
+			*s = readerState(v)
+		}
+	}
+	return nil
+}
+
+// WHY: a *url.Error prints the request URL, which holds the reader's address.
+func withoutURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
+}
+
 // form builds the intake's multipart body in memory. Empty optional parts are
 // left out; the screenshot is sent as image/png.
 func form(who bugkit.Reporter, r bugkit.Report) (body *bytes.Buffer, contentType string, err error) {
@@ -175,15 +198,32 @@ func retryAfter(h string) time.Duration {
 	return time.Duration(n) * time.Second
 }
 
-var _ bugkit.Lister = (*Client)(nil)
+var (
+	_ bugkit.Lister       = (*Client)(nil)
+	_ bugkit.ReaderLister = (*Client)(nil)
+)
 
 // List answers one page of the intake's reports. A 200 is the page. Every other
 // answer is a *bugkit.SinkError; the key is sent only in the Authorization header.
 func (c *Client) List(ctx context.Context, page int) (bugkit.ReportPage, error) {
+	return c.list(ctx, page, "")
+}
+
+// ListFor answers one page as List does, and names the reader to the intake as
+// reporter_email, so each row can carry the reader's ReaderState. A reader with
+// no email gets List's request. Only the email is sent.
+func (c *Client) ListFor(ctx context.Context, page int, reader bugkit.Reporter) (bugkit.ReportPage, error) {
+	return c.list(ctx, page, reader.Email)
+}
+
+func (c *Client) list(ctx context.Context, page int, email string) (bugkit.ReportPage, error) {
 	q := url.Values{"page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(bugkit.ListPageSize)}}
+	if email != "" {
+		q.Set("reporter_email", email)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL+"?"+q.Encode(), nil)
 	if err != nil {
-		return bugkit.ReportPage{}, fmt.Errorf("bugkit: intake request failed: %w", err)
+		return bugkit.ReportPage{}, fmt.Errorf("bugkit: intake request failed: %w", withoutURL(err))
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Key)
 	req.Header.Set("Accept", "application/json")
@@ -194,7 +234,7 @@ func (c *Client) List(ctx context.Context, page int) (bugkit.ReportPage, error) 
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return bugkit.ReportPage{}, fmt.Errorf("bugkit: intake request failed: %w", err)
+		return bugkit.ReportPage{}, fmt.Errorf("bugkit: intake request failed: %w", withoutURL(err))
 	}
 	defer resp.Body.Close()
 
@@ -206,7 +246,8 @@ func (c *Client) List(ctx context.Context, page int) (bugkit.ReportPage, error) 
 		bugkit.ReportPage
 		Data []struct {
 			bugkit.ReportSummary
-			FollowURL followURL `json:"follow_url"`
+			FollowURL   followURL   `json:"follow_url"`
+			ReaderState readerState `json:"reader_state"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&wire); err != nil {
@@ -219,6 +260,7 @@ func (c *Client) List(ctx context.Context, page int) (bugkit.ReportPage, error) 
 	for i, row := range wire.Data {
 		out.Data[i] = row.ReportSummary
 		out.Data[i].FollowURL = string(row.FollowURL)
+		out.Data[i].ReaderState = string(row.ReaderState)
 	}
 	return out, nil
 }
