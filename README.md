@@ -261,7 +261,8 @@ Five labels are new in v0.14.0. `followReport` is the text of the sent view's
 opens in a new window, and `reportsOpen` is the text of the "Open report" link
 of the reported issues list. `networkFailed` is shown under `failureTitle` when
 a send fails with a `TypeError`, and `shareTabNote` is the line under the
-screenshot menu's items when `browserCapture` is on. A label set from v0.13.2
+screenshot menu's items when `browserCapture` is on and the browser can share
+a tab. A label set from v0.13.2
 or earlier still works.
 
 In v0.14.0 some English defaults read plainer; the keys stay the same.

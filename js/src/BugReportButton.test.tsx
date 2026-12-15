@@ -1415,5 +1415,30 @@ describe("BugReportButton", () => {
         expect(screen.queryByText(defaultLabels.shareTabNote)).toBeNull();
       }
     });
+
+    it.each([
+      ["has getDisplayMedia", { getDisplayMedia }, true],
+      ["has no getDisplayMedia", {}, false],
+    ])(
+      "with browserCapture, shows the share-tab note only when the browser can share a tab (%s)",
+      async (_, mediaDevices, shown) => {
+        Object.defineProperty(navigator, "mediaDevices", { value: mediaDevices, configurable: true });
+        const user = userEvent.setup();
+        render(<BugReportButton submit={vi.fn()} getContext={getContext} diagnostics={() => []} browserCapture />);
+
+        await user.click(screen.getByRole("button", { name: launcherName }));
+        const menu = await screen.findByRole("menu");
+
+        expect(within(menu).getAllByRole("menuitem")).toHaveLength(4);
+        if (shown) {
+          expect(menu).toHaveAccessibleDescription(defaultLabels.shareTabNote);
+          expect(within(menu).getByText(defaultLabels.shareTabNote)).toBeVisible();
+        } else {
+          expect(menu).not.toHaveAttribute("aria-describedby");
+          expect(menu).not.toHaveAccessibleDescription();
+          expect(screen.queryByText(defaultLabels.shareTabNote)).toBeNull();
+        }
+      },
+    );
   });
 });

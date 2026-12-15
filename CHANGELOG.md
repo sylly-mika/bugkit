@@ -26,8 +26,9 @@
 - npm: two optional labels, `networkFailed` and `shareTabNote`. When `submit`
   throws a `TypeError`, as `fetch` does when the request cannot reach the
   server, the dialog shows `networkFailed` under `failureTitle` instead of the
-  error's message. With `browserCapture`, the screenshot menu shows
-  `shareTabNote`, which says the browser will ask to share the tab.
+  error's message. With `browserCapture`, in a browser that can share a tab,
+  the screenshot menu shows `shareTabNote`, which says the browser will ask to
+  share the tab.
 - npm: a failed send shows right under the dialog's header and scrolls into
   view. Its sentences are announced as an alert; the copy button stays outside
   the alert.

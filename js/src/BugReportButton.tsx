@@ -432,6 +432,8 @@ export function BugReportButton(props: BugReportButtonProps) {
   const buttonName = menuMode ? `${labels.buttonLabel}, ${labels.buttonMenuHint}` : labels.buttonLabel;
   const name = busy ? labels.capturePending : buttonName;
   const hint = pending?.mode === "delay" ? labels.captureCountdown(pending.secondsLeft) : labels.captureKeyHint;
+  // WHY: a browser with no getDisplayMedia never asks to share; the menu only opens in a browser, so a server render never reads navigator.
+  const shareNote = browserCapture && menuOpen && typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
   return (
     <>
@@ -474,7 +476,7 @@ export function BugReportButton(props: BugReportButtonProps) {
               ref={menu}
               role="menu"
               aria-label={labels.buttonLabel}
-              aria-describedby={browserCapture ? SHARE_NOTE_ID : undefined}
+              aria-describedby={shareNote ? SHARE_NOTE_ID : undefined}
               data-bugreport-launcher
               {...partProps(classNames, "screenshot-modes")}
               style={{
@@ -508,7 +510,7 @@ export function BugReportButton(props: BugReportButtonProps) {
                 </button>
               ) : null}
               {/* WHY: a menu may hold only menu items, so the note is hidden from the accessibility tree and read as the menu's description. */}
-              {browserCapture ? (
+              {shareNote ? (
                 <p id={SHARE_NOTE_ID} aria-hidden="true" {...partProps(classNames, "muted")}>
                   {labels.shareTabNote}
                 </p>
