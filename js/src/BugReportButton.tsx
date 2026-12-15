@@ -26,7 +26,7 @@ import {
 } from "./labels.js";
 import { ReportedIssuesPanel } from "./ReportedIssuesPanel.js";
 import { requestShare, stopShare, takeScreenshot, type Share } from "./screenshot.js";
-import { partProps, useBugkitStyles, type BugReportClassNames } from "./theme.js";
+import { VISUALLY_HIDDEN, partProps, useBugkitStyles, type BugReportClassNames } from "./theme.js";
 
 const SCREENSHOT_DELAY_SECONDS = 3;
 const SCREENSHOT_KEY = "s";
@@ -38,15 +38,6 @@ const MENU_MARGIN = 8;
 const MENU_Z_INDEX = 60;
 // WHY: a host's position: relative on the region's classNames part would otherwise take it out of the viewport's corner.
 const NOTICE_REGION_STYLE: CSSProperties = { position: "fixed" };
-// WHY: the live region must exist before any send and hold the sentence once, so the visible notice is not drawn twice.
-const VISUALLY_HIDDEN: CSSProperties = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clipPath: "inset(50%)",
-  whiteSpace: "nowrap",
-};
 
 export type BugReportButtonProps = {
   submit: BugReportSubmit;
@@ -558,6 +549,7 @@ export function BugReportButton(props: BugReportButtonProps) {
       {noticeMounted && typeof document !== "undefined"
         ? createPortal(
             <div {...partProps(classNames, "notice-region")} style={NOTICE_REGION_STYLE}>
+              {/* WHY: the live region must exist before any send and hold the sentence once, so the visible notice is not drawn twice. */}
               <div role="status" aria-live="polite" aria-atomic="true" style={VISUALLY_HIDDEN}>
                 {notice ? formatFiled(labels.sentNotice, notice.number) : null}
               </div>

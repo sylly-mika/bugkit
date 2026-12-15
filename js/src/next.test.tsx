@@ -134,6 +134,32 @@ describe("BugReport", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(defaultLabels.reportsFailed);
   });
 
+  it("links a listed report to its page when the server's row carries follow_url", async () => {
+    const user = userEvent.setup();
+    const report = {
+      number: 5,
+      title: "Old bug",
+      status: "Done",
+      status_category: "done",
+      reporter_name: null,
+      reported_at: "2026-01-02T10:00:00Z",
+      updated_at: "2026-01-03T10:00:00Z",
+      follow_url: "https://tasks.example.test/w/demo/tasks/WEB-5",
+    };
+    const meta = { page: 1, per_page: 20, total: 1, total_pages: 1 };
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, _init?: RequestInit) => answer(200, { data: [report], meta })));
+
+    render(<BugReport reportsEndpoint="/api/v1/bug-reports" />);
+    await user.click(screen.getByRole("button", { name: `${defaultLabels.buttonLabel}, ${defaultLabels.buttonMenuHint}` }));
+    await user.click(await screen.findByRole("menuitem", { name: defaultLabels.reportedIssues }));
+
+    const link = await screen.findByRole("link", {
+      name: `${defaultLabels.reportsOpen} ${defaultLabels.followReportNote}`,
+    });
+    expect(link).toHaveAttribute("href", "https://tasks.example.test/w/demo/tasks/WEB-5");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
   it("offers no Reported issues item without reportsEndpoint", async () => {
     const user = userEvent.setup();
     render(<BugReport />);

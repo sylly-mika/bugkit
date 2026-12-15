@@ -1,4 +1,4 @@
-import { useInsertionEffect } from "react";
+import { useInsertionEffect, type CSSProperties } from "react";
 
 export const BUG_REPORT_PARTS = [
   "launcher",
@@ -489,3 +489,12 @@ export function partProps(
   const className = [extra, classNames?.[part]].filter(Boolean).join(" ");
   return { "data-bugkit": part, ...(className ? { className } : {}) };
 }
+
+export const VISUALLY_HIDDEN: CSSProperties = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  overflow: "hidden",
+  clipPath: "inset(50%)",
+  whiteSpace: "nowrap",
+};
