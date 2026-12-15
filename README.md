@@ -539,16 +539,61 @@ join), the row links to the report's page in Ino Tasks with "Open report". The
 link carries no code: Ino Tasks shows the report only to a signed-in member
 who may see it.
 
-The panel's text comes from 16 optional labels in `labels`: `reportedIssues`,
+From v0.15.0 a row can also say what the signed-in reader can do with the
+report. When `Who` gives the reader an `Email`, `ListHandler` asks the intake
+for the rows as that reader sees them, and the intake answers each row with a
+`reader_state`:
+
+| `reader_state` | The row shows |
+|---|---|
+| `following` | "Open report" (`reportsOpen`), a link to the report's page |
+| `can_join` | "Follow your report" (`reportsFollow`), a link to the Ino Tasks page that emails the reader a link to follow the report |
+| `waiting` | "Waiting for approval" (`reportsWaiting`), no link |
+| `no_access` | "No access" (`reportsNoAccess`), no link |
+
+A row without `reader_state`, or with a value bugkit does not know, shows the
+"Open report" link when it has a `follow_url`, as before. The address goes
+from your server to the intake only, in the `reporter_email` query: no row
+and no link carries it, and the browser never sees it. An intake that does
+not know `reporter_email` ignores it and sends no `reader_state`.
+
+Go: `intake.Client` also has `ListFor(ctx, page, reader)`, which sends
+`reader.Email` to the intake as `reporter_email`. `ListHandler` calls it when
+your `Lister` also implements `bugkit.ReaderLister` and the reporter from
+`Who` has an `Email`; otherwise it calls `List` as before. A `Lister` of your
+own keeps working unchanged; to pass the reader on, add
+`ListFor(ctx context.Context, page int, reader bugkit.Reporter) (bugkit.ReportPage, error)`
+to it. `bugkit.ReportSummary` carries the state in `ReaderState`
+(`reader_state`, left out when empty); `intake.Client` keeps only
+`following`, `can_join`, `waiting` and `no_access`, and any other value
+becomes empty.
+
+The panel's text comes from 19 optional labels in `labels`: `reportedIssues`,
 `reportsColumnTitle`, `reportsColumnStatus`, `reportsColumnReporter`,
 `reportsColumnReported`, `reportsColumnChanged`, `reportsLoading`,
 `reportsFailed`, `reportsRetry`, `reportsEmpty`, `reportsUnknownReporter`,
-`reportsPrevious`, `reportsNext`, `reportsOpen`, `followReportNote` (the "Open
+`reportsPrevious`, `reportsNext`, `reportsOpen`, `reportsFollow`,
+`reportsWaiting`, `reportsNoAccess`, `followReportNote` (the "Open
 report" link's screen-reader note), and `reportsPage`, where `{page}` and
 `{pages}` are replaced. Its Close button reads the dialog's `close` label.
 The status names default to English: `triage` is "Received", `todo` is
 "Planned", `in_progress` is "In progress", `done` is "Done" and `cancelled` is
 "Closed". `statusLabels` overrides any of them.
+
+The state labels default to English. A host page in Latvian can pass its own:
+
+```tsx
+<BugReport
+  reportsEndpoint="/api/v1/bug-reports"
+  init={{ credentials: "include" }}
+  labels={{
+    reportsOpen: "Atvērt ziņojumu",
+    reportsFollow: "Sekot ziņojumam",
+    reportsWaiting: "Gaida apstiprinājumu",
+    reportsNoAccess: "Nav piekļuves",
+  }}
+/>
+```
 
 ## Configuration reference
 
@@ -732,6 +777,16 @@ error text and the reporter's `ID`.
 ## Upgrading
 
 See `CHANGELOG.md` for every change.
+
+- **To v0.15.0:** no code change needed. A reported issues row gains an
+  optional `reader_state` (Go: `ReaderState`), and three labels are new and
+  optional: `reportsFollow`, `reportsWaiting` and `reportsNoAccess`; a label
+  set without them takes the defaults. `ListHandler` with `intake.Client`
+  now sends the address `Who` gives to the intake as `reporter_email`. An
+  intake that does not know it ignores it and sends no `reader_state`, and
+  the rows stay as in v0.14.0. A `Lister` of your own keeps working; see
+  [Show the reported issues](#show-the-reported-issues) to pass the reader on.
+  Change your install URL as in [Install](#install).
 
 - **To v0.14.0:** no code change needed, unless your code or tests match the
   old words of a default label or a server sentence. Five labels are new and
