@@ -154,6 +154,22 @@ describe("ReportedIssuesPanel", () => {
     expect(within(dialog).queryByRole("link", { name: openName })).toBeNull();
   });
 
+  it("tells screen readers the host's new-window note on the link", async () => {
+    const user = userEvent.setup();
+    const labels = { reportsOpen: "Atvērt ziņojumu", followReportNote: "Atveras jaunā logā." };
+    const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>
+      answer([linked], { page: 1, per_page: 20, total: 1, total_pages: 1 }),
+    );
+    renderButton({ listReports, labels });
+
+    const dialog = await openReports(user);
+    const link = await within(dialog).findByRole("link", {
+      name: `${labels.reportsOpen} ${labels.followReportNote}`,
+    });
+    expect(link).toHaveAttribute("href", TASK_URL);
+    expect(within(dialog).queryByText(defaultLabels.followReportNote)).toBeNull();
+  });
+
   it("tells screen readers the link opens a new window, with no visible note on the row", async () => {
     const user = userEvent.setup();
     const listReports = vi.fn(async (_page: number): Promise<ReportedIssuesPage> =>

@@ -525,12 +525,13 @@ join), the row links to the report's page in Ino Tasks with "Open report". The
 link carries no code: Ino Tasks shows the report only to a signed-in member
 who may see it.
 
-The panel's text comes from 14 optional labels in `labels`: `reportedIssues`,
+The panel's text comes from 16 optional labels in `labels`: `reportedIssues`,
 `reportsColumnTitle`, `reportsColumnStatus`, `reportsColumnReporter`,
 `reportsColumnReported`, `reportsColumnChanged`, `reportsLoading`,
-`reportsFailed`, `reportsEmpty`, `reportsUnknownReporter`, `reportsPrevious`,
-`reportsNext`, `reportsOpen`, and `reportsPage`, where `{page}` and `{pages}`
-are replaced.
+`reportsFailed`, `reportsRetry`, `reportsEmpty`, `reportsUnknownReporter`,
+`reportsPrevious`, `reportsNext`, `reportsOpen`, `followReportNote` (the "Open
+report" link's screen-reader note), and `reportsPage`, where `{page}` and
+`{pages}` are replaced. Its Close button reads the dialog's `close` label.
 The status names default to English: `triage` is "Received", `todo` is
 "Planned", `in_progress` is "In progress", `done` is "Done" and `cancelled` is
 "Closed". `statusLabels` overrides any of them.
@@ -569,7 +570,7 @@ output shows it as `<redacted>`. The client never follows a redirect.
 
 | Prop | Type | Default | Meaning |
 |---|---|---|---|
-| `submit` | `(form: FormData) => Promise<BugReportResult>` | required | Sends the form to your route; resolves with `{ id, number }`; throws on refusal. |
+| `submit` | `(form: FormData) => Promise<BugReportResult>` | required | Sends the form to your route; resolves with `{ id, number }`, plus `follow_url` when the answer carries one; throws on refusal. |
 | `getContext` | `() => BugReportContext` | required | `{ area, version, requestId? }`, read when the button is pressed. |
 | `labels` | `BugReportLabelOverrides` | `defaultLabels` (English) | Text overrides. |
 | `diagnostics` | `() => unknown` | none | Extra context, sent inside the `diagnostics` JSON part. |
