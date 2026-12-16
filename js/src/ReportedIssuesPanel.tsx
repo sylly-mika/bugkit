@@ -62,6 +62,7 @@ export function ReportedIssuesPanel(props: {
   const requests = useRef(0);
   const alive = useRef(false);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const joinLine = useRef<HTMLParagraphElement>(null);
 
   function load(page: number) {
     const ticket = ++requests.current;
@@ -104,6 +105,10 @@ export function ReportedIssuesPanel(props: {
   }, []);
 
   useEffect(() => {
+    if (joinPhase === "sent" || joinPhase === "failed") joinLine.current?.focus({ preventScroll: true });
+  }, [joinPhase]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // WHY: the host's own Escape handler listens on the document and must not close with the panel.
@@ -133,7 +138,7 @@ export function ReportedIssuesPanel(props: {
         </header>
         {view.joinState === "can_join" && requestJoin ? (
           joinPhase === "sent" ? (
-            <p role="status" {...partProps(classNames, "muted")}>
+            <p ref={joinLine} role="status" tabIndex={-1} {...partProps(classNames, "muted")}>
               {labels.reportsJoinSent}
             </p>
           ) : (
@@ -147,7 +152,7 @@ export function ReportedIssuesPanel(props: {
                 {labels.reportsJoin}
               </button>
               {joinPhase === "failed" ? (
-                <p role="alert" {...partProps(classNames, "error")}>
+                <p ref={joinLine} role="alert" tabIndex={-1} {...partProps(classNames, "error")}>
                   {labels.reportsJoinFailed}
                 </p>
               ) : null}

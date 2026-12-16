@@ -597,6 +597,18 @@ describe("ReportedIssuesPanel", () => {
     expect(within(dialog).queryByRole("button", { name: defaultLabels.reportsJoin })).toBeNull();
   });
 
+  it("moves focus to the sent line after a press", async () => {
+    const user = userEvent.setup();
+    const pending = deferred<void>();
+    const requestJoin = vi.fn((): Promise<void> => pending.promise);
+    renderButton({ listReports: joinPage("can_join"), requestJoin });
+
+    const dialog = await openReports(user);
+    await user.click(await within(dialog).findByRole("button", { name: defaultLabels.reportsJoin }));
+    await act(async () => pending.resolve());
+    expect(within(dialog).getByRole("status")).toHaveFocus();
+  });
+
   it("shows a join failure and lets the reader press again", async () => {
     const user = userEvent.setup();
     const requestJoin = vi.fn(async (): Promise<void> => {

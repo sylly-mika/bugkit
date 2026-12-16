@@ -275,6 +275,37 @@ describe("BugReport", () => {
     }
   });
 
+  it("cuts off a list body that never ends after 30 seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.fn(
+        async (_url: string, init?: RequestInit) =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                init?.signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      render(<BugReport reportsEndpoint="/api/v1/bug-reports" />);
+      fireEvent.click(screen.getByRole("button", { name: `${defaultLabels.buttonLabel}, ${defaultLabels.buttonMenuHint}` }));
+      fireEvent.click(screen.getByRole("menuitem", { name: defaultLabels.reportedIssues }));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      await act(() => vi.advanceTimersByTimeAsync(29_000));
+      expect(screen.getByText(defaultLabels.reportsLoading)).toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(screen.getByRole("alert")).toHaveTextContent(defaultLabels.reportsFailed);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("aborts a list request when the host's own signal aborts", async () => {
     await hostAbortCancelsTheListRequest();
   });

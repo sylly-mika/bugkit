@@ -56,7 +56,11 @@ export function BugReport({
     throw new Error(typeof detail === "string" && detail !== "" ? detail : FILING_FAILED);
   };
 
-  const timedFetch = async (url: string, method: "GET" | "POST"): Promise<Response> => {
+  const timedFetch = async <T,>(
+    url: string,
+    method: "GET" | "POST",
+    read: (response: Response) => Promise<T>,
+  ): Promise<T> => {
     const resolvedInit = typeof init === "function" ? await init() : (init ?? {});
     const hostSignal = resolvedInit.signal ?? undefined;
     const controller = new AbortController();
@@ -73,23 +77,23 @@ export function BugReport({
       detach = () => hostSignal.removeEventListener("abort", onHostAbort);
     }
     try {
-      return await fetch(url, { ...resolvedInit, method, signal });
+      return await read(await fetch(url, { ...resolvedInit, method, signal }));
     } finally {
       clearTimeout(timer);
       detach();
     }
   };
 
-  const listReports: ReportedIssuesList = async (page) => {
-    const response = await timedFetch(`${reportsEndpoint}?page=${page}`, "GET");
-    if (!response.ok) throw new Error(`bugkit: reports answered ${response.status}`);
-    return (await response.json()) as ReportedIssuesPage;
-  };
+  const listReports: ReportedIssuesList = async (page) =>
+    timedFetch(`${reportsEndpoint}?page=${page}`, "GET", async (response) => {
+      if (!response.ok) throw new Error(`bugkit: reports answered ${response.status}`);
+      return (await response.json()) as ReportedIssuesPage;
+    });
 
-  const requestJoin: ReportedIssuesJoin = async () => {
-    const response = await timedFetch(`${joinEndpoint}`, "POST");
-    if (!response.ok) throw new Error(`bugkit: join answered ${response.status}`);
-  };
+  const requestJoin: ReportedIssuesJoin = async () =>
+    timedFetch(`${joinEndpoint}`, "POST", async (response) => {
+      if (!response.ok) throw new Error(`bugkit: join answered ${response.status}`);
+    });
 
   return (
     <BugReportButton

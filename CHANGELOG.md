@@ -19,8 +19,9 @@
   `reportsJoinWaiting` and `reportsJoinNoAccess`. The types `JoinState` and
   `ReportedIssuesJoin` are exported.
 - Against an older intake the list sends no `join_state`, so no button shows;
-  a `can_join` row keeps its "Follow your report" link as before. An old
-  widget ignores `join_state`, and its `can_join` rows show no link.
+  a `can_join` row keeps its "Follow your report" link as before. A
+  `JoinHandler` there answers `502`. An old widget ignores `join_state`, and
+  its `can_join` rows show no link.
 - Nothing is removed.
 
 ## v0.15.0

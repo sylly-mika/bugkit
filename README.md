@@ -692,6 +692,7 @@ output shows it as `<redacted>`. The client never follows a redirect.
 | `onSent` | `(result: { number: number; follow_url?: string }) => void` | none | Called after a send with the filed number, plus `follow_url` when the answer carries an http or https follow link. With it set, bugkit shows no notice, so the host can show its own; an answer with that link still keeps the dialog open on its sent view. |
 | `confirmation` | `"notice" \| "dialog"` | `"notice"` | After a send, `"notice"` closes the dialog and shows a notice for about 5 seconds; `"dialog"` keeps the v0.9.0 sent view in the dialog. A result with an http or https `follow_url` always shows the sent view, with its "Follow this report" link. |
 | `listReports` | `(page: number) => Promise<ReportedIssuesPage>` | none | With it set and the menu on, the menu gets a "Reported issues" item that opens a read-only, paged list of the site's reports. See [Show the reported issues](#show-the-reported-issues). |
+| `requestJoin` | `() => Promise<void>` | none | Asks the host to mail the signed-in reader a link to join. With it set and the list's `join_state` `can_join`, the list shows a "Get a link to join" button that calls it. See [Show the reported issues](#show-the-reported-issues). |
 | `statusLabels` | `Partial<Record<"triage" \| "todo" \| "in_progress" \| "done" \| "cancelled", string>>` | the English names | Text per status category on the reports list; a category left out keeps its English default, and an unknown category shows the status name. |
 
 ### npm: `BugReport` (`@sylly-mika/bugkit/next`)
@@ -705,6 +706,7 @@ All `BugReportButton` props except `submit`, plus:
 | `version` | `string` | none | Your build id, sent in the report's context. |
 | `getContext` | `() => BugReportContext` | optional here | Overrides the context. |
 | `reportsEndpoint` | `string` | none | URL of the reports list, for example `/api/v1/bug-reports`. With it set, the menu gets "Reported issues"; bugkit requests `?page=<n>` on it with `init` merged in. |
+| `joinEndpoint` | `string` | none | URL the join request is posted to, for example `/api/v1/bug-reports/join`. With it set, a `can_join` list shows a "Get a link to join" button; bugkit posts to it with `init` merged in. |
 
 ### npm: `createBugReportRoute` options (`@sylly-mika/bugkit/server`)
 
