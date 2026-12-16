@@ -44,7 +44,7 @@ Status: pre-1.0. The API may change between minor versions.
 Go 1.26 or later. The module uses the standard library only.
 
 ```sh
-go get github.com/sylly-mika/bugkit@v0.15.0
+go get github.com/sylly-mika/bugkit@v0.16.0
 ```
 
 npm: from v0.5.0 on, the release workflow attaches the packed `.tgz` to each
@@ -52,7 +52,7 @@ GitHub release, and that is the install source. The package is ESM, with
 types in `dist/`.
 
 ```sh
-npm install https://github.com/sylly-mika/bugkit/releases/download/v0.15.0/sylly-mika-bugkit-0.15.0.tgz html-to-image@^1.11.13
+npm install https://github.com/sylly-mika/bugkit/releases/download/v0.16.0/sylly-mika-bugkit-0.15.0.tgz html-to-image@^1.11.13
 ```
 
 Tags up to v0.4.0 install from git instead: `github:sylly-mika/bugkit#v0.4.0`.
