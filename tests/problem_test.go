@@ -41,7 +41,7 @@ func TestProblemBodyShape(t *testing.T) {
 		}
 	}
 
-	rec = post(t, bugkit.Config{Sink: newFakeSink(), Who: whoMiky}, map[string]string{
+	rec = post(t, bugkit.Config{Sink: newFakeSink(), Who: whoReporter}, map[string]string{
 		"description": "d", "impact": "urgent", "area": "/a", "diagnostics": "{}",
 	}, nil)
 	if rec.Code != http.StatusUnprocessableEntity {

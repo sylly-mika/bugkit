@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.15.0
+
+- go: `ReportSummary` gains `ReaderState`, sent as `reader_state` and left
+  out when empty. The intake client keeps only `following`, `can_join`,
+  `waiting` and `no_access`; any other value becomes empty.
+- go: a new interface, `ReaderLister`, beside `Lister`, with
+  `ListFor(ctx, page, reader)`. `intake.Client` implements it and sends the
+  reader's address to the intake as `reporter_email`. `ListHandler` calls
+  `ListFor` when its `Lister` implements `ReaderLister` and the reporter from
+  `Who` has an `Email`; otherwise it calls `List` as before. A `Lister` of
+  your own keeps compiling and working.
+- npm: `ReportedIssue` gains an optional `reader_state`. A row of the
+  "Reported issues" list shows the "Open report" link for `following`, a
+  "Follow your report" link for `can_join`, and the text
+  "Waiting for approval" for `waiting` or "No access" for `no_access`. A row
+  without `reader_state`, or with a value bugkit does not know, shows the
+  "Open report" link as before when the intake sends a `follow_url`.
+- npm: three optional labels, `reportsFollow`, `reportsWaiting` and
+  `reportsNoAccess`, with English defaults. A label set from v0.14.0 or
+  earlier still works: a missing key takes the default.
+- go, npm: an intake that does not know `reporter_email` ignores it and sends
+  no `reader_state`, and the list stays as in v0.14.0. No row and no link
+  carries the reader's address.
+- Nothing is removed.
+
 ## v0.14.0
 
 - go: `Result` and `ReportSummary` gain `FollowURL`, sent as `follow_url` and

@@ -137,6 +137,9 @@ test.each<[string, string, string]>([
   ["failureTitle", defaultLabels.failureTitle, "The report could not be sent. Your text is still here: send it again, or copy it."],
   ["networkFailed", defaultLabels.networkFailed, "The report couldn't get through. Check your internet connection, then send it again."],
   ["shareTabNote", defaultLabels.shareTabNote, "Your browser will ask to share this tab. Allow it to take the screenshot."],
+  ["reportsFollow", defaultLabels.reportsFollow, "Follow your report"],
+  ["reportsWaiting", defaultLabels.reportsWaiting, "Waiting for approval"],
+  ["reportsNoAccess", defaultLabels.reportsNoAccess, "No access"],
 ])("the default %s reads plainly", (_key, actual, expected) => {
   expect(actual).toBe(expected);
 });

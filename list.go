@@ -12,6 +12,9 @@ import (
 // ListHandler serves one page of the site's reports: GET ?page=n answers 200
 // with the ReportPage as JSON. A page that is not a whole number of 1 or more
 // is page 1. The checks run in this order: identity, the Lister, then the list.
+// When the Lister is also a ReaderLister and Who's Reporter has an Email, the
+// page is asked for that reader with ListFor, so each row can carry its
+// ReaderState.
 func ListHandler(cfg ListConfig) http.Handler {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
@@ -23,7 +26,8 @@ func ListHandler(cfg ListConfig) http.Handler {
 			writeProblem(w, r, log, http.StatusUnauthorized, signedOutDetail)
 			return
 		}
-		if _, ok := cfg.Who(r); !ok {
+		reporter, ok := cfg.Who(r)
+		if !ok {
 			writeProblem(w, r, log, http.StatusUnauthorized, signedOutDetail)
 			return
 		}
@@ -40,7 +44,13 @@ func ListHandler(cfg ListConfig) http.Handler {
 		ctx, cancel := context.WithTimeout(r.Context(), submitTimeout)
 		defer cancel()
 
-		result, err := cfg.Lister.List(ctx, page)
+		var result ReportPage
+		var err error
+		if rl, isReader := cfg.Lister.(ReaderLister); isReader && reporter.Email != "" {
+			result, err = rl.ListFor(ctx, page, reporter)
+		} else {
+			result, err = cfg.Lister.List(ctx, page)
+		}
 		if err != nil {
 			var se *SinkError
 			if errors.As(err, &se) {

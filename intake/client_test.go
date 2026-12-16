@@ -624,3 +624,129 @@ func TestListAnswersErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestListForSendsTheReporterEmail(t *testing.T) {
+	var mu sync.Mutex
+	var query, auth, accept string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		query, auth, accept = r.URL.RawQuery, r.Header.Get("Authorization"), r.Header.Get("Accept")
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[{"number":12,"title":"Login fails","status":"Done","status_category":"done","reporter_name":null,"reported_at":"2026-10-20T10:00:00Z","updated_at":"2026-10-21T10:00:00Z"}],"meta":{"page":2,"per_page":20,"total":21,"total_pages":2}}`)
+	}))
+	defer srv.Close()
+
+	key := testKey()
+	page, err := intake.New(srv.URL+intakePath, key).ListFor(context.Background(), 2,
+		bugkit.Reporter{ID: "u-7", Name: "Ann Lee", Email: "ann+bugs@example.com"})
+	if err != nil {
+		t.Fatalf("ListFor: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if want := "page=2&per_page=20&reporter_email=ann%2Bbugs%40example.com"; query != want {
+		t.Errorf("query = %q, want %q", query, want)
+	}
+	if strings.Contains(query, "u-7") || strings.Contains(query, "Ann") {
+		t.Errorf("query = %q holds the reader's ID or name", query)
+	}
+	if auth != "Bearer "+key {
+		t.Errorf("Authorization is not the intake key (<redacted>)")
+	}
+	if accept != "application/json" {
+		t.Errorf("Accept = %q, want application/json", accept)
+	}
+	if len(page.Data) != 1 || page.Data[0].Number != 12 {
+		t.Errorf("rows = %+v, want one row 12", page.Data)
+	}
+}
+
+func TestListForWithoutAnEmailSendsTheListQuery(t *testing.T) {
+	var mu sync.Mutex
+	var query string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		query = r.URL.RawQuery
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[],"meta":{"page":1,"per_page":20,"total":0,"total_pages":0}}`)
+	}))
+	defer srv.Close()
+
+	if _, err := intake.New(srv.URL+intakePath, testKey()).ListFor(context.Background(), 1,
+		bugkit.Reporter{ID: "u-7", Name: "Ann Lee"}); err != nil {
+		t.Fatalf("ListFor: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if query != "page=1&per_page=20" {
+		t.Errorf("query = %q, want page=1&per_page=20", query)
+	}
+}
+
+func TestListKeepsOnlyTheKnownReaderStates(t *testing.T) {
+	extras := []string{
+		`,"reader_state":"following"`,
+		`,"reader_state":"can_join"`,
+		`,"reader_state":"waiting"`,
+		`,"reader_state":"no_access"`,
+		`,"reader_state":"owner"`,
+		`,"reader_state":42`,
+		``,
+	}
+	var rows []string
+	for i, extra := range extras {
+		n := 7 - i
+		rows = append(rows, fmt.Sprintf(`{"number":%d,"title":"Report %d","status":"Done","status_category":"done","reporter_name":null,"reported_at":"2026-10-20T10:00:00Z","updated_at":"2026-10-21T10:00:00Z"%s}`, n, n, extra))
+	}
+	body := `{"data":[` + strings.Join(rows, ",") + `],"meta":{"page":1,"per_page":20,"total":7,"total_pages":1}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+
+	page, err := intake.New(srv.URL+intakePath, testKey()).ListFor(context.Background(), 1,
+		bugkit.Reporter{ID: "u-7", Email: "ann@example.com"})
+	if err != nil {
+		t.Fatalf("ListFor: %v", err)
+	}
+	want := []string{"following", "can_join", "waiting", "no_access", "", "", ""}
+	if len(page.Data) != len(want) {
+		t.Fatalf("rows = %d, want %d", len(page.Data), len(want))
+	}
+	for i, row := range page.Data {
+		if row.ReaderState != want[i] {
+			t.Errorf("row %d ReaderState = %q, want %q", i, row.ReaderState, want[i])
+		}
+		if title := fmt.Sprintf("Report %d", 7-i); row.Title != title {
+			t.Errorf("row %d Title = %q, want %q", i, row.Title, title)
+		}
+	}
+}
+
+func TestListForKeepsTheAddressOutOfErrors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	gone := srv.URL + intakePath
+	srv.Close()
+	key := testKey()
+
+	_, err := intake.New(gone, key).ListFor(context.Background(), 1, bugkit.Reporter{ID: "u-7", Email: "ann@example.com"})
+	if err == nil {
+		t.Fatal("ListFor returned no error")
+	}
+	if !strings.HasPrefix(err.Error(), "bugkit: intake request failed: ") {
+		t.Errorf("error = %q, want the intake request failure", err.Error())
+	}
+	for _, address := range []string{"ann@example.com", "ann%40example.com"} {
+		if strings.Contains(err.Error(), address) {
+			t.Errorf("the error holds the reader's address %q", address)
+		}
+	}
+	if strings.Contains(err.Error(), key) {
+		t.Error("the error holds the intake key (<redacted>)")
+	}
+}
