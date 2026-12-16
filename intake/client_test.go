@@ -782,6 +782,30 @@ func TestJoinSendsTheIntakeRequest(t *testing.T) {
 	}
 }
 
+func TestJoinSendsTheReaderNameWhenSet(t *testing.T) {
+	for _, tc := range []struct {
+		name, readerName, want string
+	}{
+		{"a name", "Ann Lee", `{"reporter_email":"ann@example.com","reporter_name":"Ann Lee"}`},
+		{"no name", "", `{"reporter_email":"ann@example.com"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, base := newFakeIntake(t)
+			f.respond = func(w http.ResponseWriter, _ *http.Request, _ gotRequest) {
+				w.WriteHeader(http.StatusAccepted)
+			}
+			err := intake.New(base, testKey()).Join(context.Background(),
+				bugkit.Reporter{ID: "u-7", Name: tc.readerName, Email: "ann@example.com"})
+			if err != nil {
+				t.Fatalf("Join: %v", err)
+			}
+			if g := onlyRequest(t, f); string(g.Raw) != tc.want {
+				t.Errorf("body = %s, want %s", g.Raw, tc.want)
+			}
+		})
+	}
+}
+
 func TestJoinAnswersErrors(t *testing.T) {
 	cases := []struct {
 		name       string

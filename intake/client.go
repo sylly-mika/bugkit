@@ -220,12 +220,14 @@ var (
 
 type joinBody struct {
 	ReporterEmail string `json:"reporter_email"`
+	ReporterName  string `json:"reporter_name,omitempty"`
 }
 
 // Join asks the intake to mail reader a link to join. A 202 is nil. Every other
-// answer is a *bugkit.SinkError; the address is sent only in the request body.
+// answer is a *bugkit.SinkError; the address and the name (left out when empty)
+// are sent only in the request body.
 func (c *Client) Join(ctx context.Context, reader bugkit.Reporter) error {
-	body, err := json.Marshal(joinBody{ReporterEmail: reader.Email})
+	body, err := json.Marshal(joinBody{ReporterEmail: reader.Email, ReporterName: reader.Name})
 	if err != nil {
 		return fmt.Errorf("bugkit: intake request failed: %w", err)
 	}
