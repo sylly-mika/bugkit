@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.16.0 - 2026-12-16
 
 - go: `ReportPage` gains `JoinState`, sent as the optional `join_state` and
   left out when empty. `ListHandler` passes it on. `intake.Client` keeps only
