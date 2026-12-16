@@ -97,6 +97,30 @@ func TestListHandlerAsksAReaderListerForTheReader(t *testing.T) {
 	}
 }
 
+func TestListHandlerPassesTheJoinState(t *testing.T) {
+	noEmail := func(*http.Request) (bugkit.Reporter, bool) { return bugkit.Reporter{ID: "u-7"}, true }
+
+	fake := &fakeReaderLister{forPage: bugkit.ReportPage{JoinState: "can_join"}}
+	rec := httptest.NewRecorder()
+	bugkit.ListHandler(bugkit.ListConfig{Lister: fake, Who: whoReader}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200\n%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"join_state":"can_join"`) {
+		t.Errorf("body lacks the join_state: %s", rec.Body.String())
+	}
+
+	bare := &fakeLister{}
+	rec = httptest.NewRecorder()
+	bugkit.ListHandler(bugkit.ListConfig{Lister: bare, Who: noEmail}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200\n%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "join_state") {
+		t.Errorf("body holds a join_state with none set: %s", rec.Body.String())
+	}
+}
+
 func TestListHandlerListsWithoutAReader(t *testing.T) {
 	t.Run("a ReaderLister and no email", func(t *testing.T) {
 		noEmail := func(*http.Request) (bugkit.Reporter, bool) {

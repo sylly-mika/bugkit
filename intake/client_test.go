@@ -750,3 +750,120 @@ func TestListForKeepsTheAddressOutOfErrors(t *testing.T) {
 		t.Error("the error holds the intake key (<redacted>)")
 	}
 }
+
+func TestJoinSendsTheIntakeRequest(t *testing.T) {
+	for _, tc := range []struct{ name, suffix string }{
+		{"a plain URL", ""},
+		{"a URL with a trailing slash", "/"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, base := newFakeIntake(t)
+			f.respond = func(w http.ResponseWriter, _ *http.Request, _ gotRequest) {
+				w.WriteHeader(http.StatusAccepted)
+			}
+			err := intake.New(base+tc.suffix, testKey()).Join(context.Background(), bugkit.Reporter{ID: "u-7", Email: "ann@example.com"})
+			if err != nil {
+				t.Fatalf("Join: %v", err)
+			}
+			g := onlyRequest(t, f)
+			if g.Method != "POST" || g.Path != intakePath+"/joins" {
+				t.Fatalf("request = %s %s, want POST %s", g.Method, g.Path, intakePath+"/joins")
+			}
+			if g.Auth != "Bearer "+testKey() {
+				t.Error("Authorization is not the intake key's bearer token")
+			}
+			if g.ContentType != "application/json" {
+				t.Errorf("Content-Type = %q, want application/json", g.ContentType)
+			}
+			if string(g.Raw) != `{"reporter_email":"ann@example.com"}` {
+				t.Errorf("body = %s, want the reporter_email only", g.Raw)
+			}
+		})
+	}
+}
+
+func TestJoinAnswersErrors(t *testing.T) {
+	cases := []struct {
+		name       string
+		status     int
+		retryAfter string
+		want       *bugkit.SinkError
+	}{
+		{"rate limited", http.StatusTooManyRequests, "30", &bugkit.SinkError{Status: 429, RetryAfter: 30 * time.Second}},
+		{"unauthorized", http.StatusUnauthorized, "", &bugkit.SinkError{Status: 401}},
+		{"server error", http.StatusInternalServerError, "", &bugkit.SinkError{Status: 500}},
+		{"a 200 is not a join", http.StatusOK, "", &bugkit.SinkError{Status: 200}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if tc.retryAfter != "" {
+					w.Header().Set("Retry-After", tc.retryAfter)
+				}
+				w.WriteHeader(tc.status)
+			}))
+			defer srv.Close()
+
+			err := intake.New(srv.URL+intakePath, testKey()).Join(context.Background(), bugkit.Reporter{ID: "u-7", Email: "ann@example.com"})
+			var se *bugkit.SinkError
+			if !errors.As(err, &se) {
+				t.Fatalf("Join = %v, want a *bugkit.SinkError", err)
+			}
+			if *se != *tc.want {
+				t.Errorf("SinkError = %+v, want %+v", *se, *tc.want)
+			}
+		})
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	gone := srv.URL + intakePath
+	srv.Close()
+	err := intake.New(gone, testKey()).Join(context.Background(), bugkit.Reporter{ID: "u-7", Email: "ann@example.com"})
+	if err == nil {
+		t.Fatal("Join returned no error for a closed intake")
+	}
+	if strings.Contains(err.Error(), "ann@example.com") || strings.Contains(err.Error(), "ann%40example.com") {
+		t.Errorf("the error holds the reader's address: %v", err)
+	}
+}
+
+func TestListKeepsOnlyTheKnownJoinStates(t *testing.T) {
+	cases := []struct {
+		name, value, want string
+	}{
+		{"following", `"following"`, "following"},
+		{"can_join", `"can_join"`, "can_join"},
+		{"waiting", `"waiting"`, "waiting"},
+		{"no_access", `"no_access"`, "no_access"},
+		{"closed", `"closed"`, "closed"},
+		{"unknown", `"unknown"`, "unknown"},
+		{"a word bugkit does not know", `"maybe"`, ""},
+		{"a number", `5`, ""},
+		{"absent", "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			extra := ""
+			if tc.value != "" {
+				extra = `,"join_state":` + tc.value
+			}
+			body := `{"data":[{"number":7,"title":"Report 7","status":"Done","status_category":"done","reporter_name":null,"reported_at":"2026-10-20T10:00:00Z","updated_at":"2026-10-21T10:00:00Z"}],"meta":{"page":1,"per_page":20,"total":1,"total_pages":1}` + extra + `}`
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, body)
+			}))
+			defer srv.Close()
+
+			page, err := intake.New(srv.URL+intakePath, testKey()).List(context.Background(), 1)
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			if page.JoinState != tc.want {
+				t.Errorf("JoinState = %q, want %q", page.JoinState, tc.want)
+			}
+			if len(page.Data) != 1 {
+				t.Fatalf("rows = %d, want 1", len(page.Data))
+			}
+		})
+	}
+}
