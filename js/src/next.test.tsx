@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { toPng } from "html-to-image";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -221,7 +221,7 @@ describe("BugReport", () => {
     const [url, requestInit] = fetchMock.mock.calls[1];
     expect(url).toBe("/api/v1/bug-reports/join");
     expect(requestInit).toMatchObject({ method: "POST", headers: { "X-CSRF": "t" } });
-    expect(await screen.findByRole(role)).toHaveTextContent(text);
+    expect(await within(screen.getByRole("dialog")).findByRole(role)).toHaveTextContent(text);
   });
 
   it("offers no join button without joinEndpoint", async () => {
