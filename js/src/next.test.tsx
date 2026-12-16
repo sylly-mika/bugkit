@@ -184,6 +184,71 @@ describe("BugReport", () => {
     expect(screen.queryByRole("menuitem", { name: defaultLabels.reportedIssues })).toBeNull();
   });
 
+  it.each([
+    [202, "status", defaultLabels.reportsJoinSent],
+    [502, "alert", defaultLabels.reportsJoinFailed],
+  ])("posts the join through joinEndpoint with init (answer %i)", async (joinStatus, role, text) => {
+    const user = userEvent.setup();
+    const report = {
+      number: 5,
+      title: "Old bug",
+      status: "Done",
+      status_category: "done",
+      reporter_name: null,
+      reported_at: "2026-01-02T10:00:00Z",
+      updated_at: "2026-01-03T10:00:00Z",
+    };
+    const meta = { page: 1, per_page: 20, total: 1, total_pages: 1 };
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) =>
+      url.endsWith("/join")
+        ? new Response(null, { status: joinStatus })
+        : answer(200, { data: [report], meta, join_state: "can_join" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <BugReport
+        reportsEndpoint="/api/v1/bug-reports"
+        joinEndpoint="/api/v1/bug-reports/join"
+        init={{ headers: { "X-CSRF": "t" } }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: `${defaultLabels.buttonLabel}, ${defaultLabels.buttonMenuHint}` }));
+    await user.click(await screen.findByRole("menuitem", { name: defaultLabels.reportedIssues }));
+    await user.click(await screen.findByRole("button", { name: defaultLabels.reportsJoin }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [url, requestInit] = fetchMock.mock.calls[1];
+    expect(url).toBe("/api/v1/bug-reports/join");
+    expect(requestInit).toMatchObject({ method: "POST", headers: { "X-CSRF": "t" } });
+    expect(await screen.findByRole(role)).toHaveTextContent(text);
+  });
+
+  it("offers no join button without joinEndpoint", async () => {
+    const user = userEvent.setup();
+    const report = {
+      number: 5,
+      title: "Old bug",
+      status: "Done",
+      status_category: "done",
+      reporter_name: null,
+      reported_at: "2026-01-02T10:00:00Z",
+      updated_at: "2026-01-03T10:00:00Z",
+    };
+    const meta = { page: 1, per_page: 20, total: 1, total_pages: 1 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, _init?: RequestInit) => answer(200, { data: [report], meta, join_state: "can_join" })),
+    );
+
+    render(<BugReport reportsEndpoint="/api/v1/bug-reports" />);
+    await user.click(screen.getByRole("button", { name: `${defaultLabels.buttonLabel}, ${defaultLabels.buttonMenuHint}` }));
+    await user.click(await screen.findByRole("menuitem", { name: defaultLabels.reportedIssues }));
+
+    expect(await screen.findByText("#5 Old bug")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: defaultLabels.reportsJoin })).toBeNull();
+  });
+
   it("gives up on a list request that never answers after 30 seconds", async () => {
     vi.useFakeTimers();
     try {
