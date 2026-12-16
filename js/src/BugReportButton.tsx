@@ -15,6 +15,7 @@ import {
   type BugReportContext,
   type BugReportEnvironment,
   type BugReportSubmit,
+  type ReportedIssuesJoin,
   type ReportedIssuesList,
 } from "./payload.js";
 import {
@@ -78,6 +79,8 @@ export type BugReportButtonProps = {
   confirmation?: BugReportConfirmation;
   /** Lists the site's reports: with it set and the menu on, the menu gets a "Reported issues" item that opens a read-only, paged list. */
   listReports?: ReportedIssuesList;
+  /** Asks the host to mail the signed-in reader a link to join; with it set, the reported issues list shows a "Get a link to join" button when the list's join_state is can_join. */
+  requestJoin?: ReportedIssuesJoin;
   /** The host's text per status category on the reports list; a category left out keeps its English default. */
   statusLabels?: ReportedStatusLabels;
 };
@@ -138,6 +141,7 @@ export function BugReportButton(props: BugReportButtonProps) {
     onSent,
     confirmation = "notice",
     listReports,
+    requestJoin,
     statusLabels,
   } = props;
   const labels: ResolvedBugReportLabels = mergeLabels(props.labels);
@@ -549,6 +553,7 @@ export function BugReportButton(props: BugReportButtonProps) {
       {reportsOpen && listReports ? (
         <ReportedIssuesPanel
           listReports={listReports}
+          requestJoin={requestJoin}
           labels={labels}
           statusLabels={statusLabels}
           classNames={classNames}

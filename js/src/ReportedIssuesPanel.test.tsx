@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BugReportButtonProps } from "./BugReportButton.js";
 import { BugReportButton } from "./BugReportButton.js";
 import { defaultLabels } from "./labels.js";
-import type { ReportedIssue, ReportedIssuesPage } from "./payload.js";
+import type { JoinState, ReportedIssue, ReportedIssuesPage } from "./payload.js";
 
 const getContext = () => ({ area: "/projects/7/board", version: "3862535" });
 const launcherName = `${defaultLabels.buttonLabel}, ${defaultLabels.buttonMenuHint}`;
@@ -39,6 +39,12 @@ const three: ReportedIssue = { ...login, number: 3, title: "Three", reporter_nam
 const two: ReportedIssue = { ...login, number: 2, title: "Two", reporter_name: "Cy" };
 
 const answer = (data: ReportedIssue[], meta: ReportedIssuesPage["meta"]): ReportedIssuesPage => ({ data, meta });
+
+const joinPage = (joinState?: JoinState) =>
+  vi.fn(async (_page: number): Promise<ReportedIssuesPage> => ({
+    ...answer([login], { page: 1, per_page: 20, total: 1, total_pages: 1 }),
+    join_state: joinState,
+  }));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -545,5 +551,124 @@ describe("ReportedIssuesPanel", () => {
     await user.click(screen.getByRole("button", { name: launcherName }));
     const menu = await screen.findByRole("menu");
     expect(within(menu).queryByRole("menuitem", { name: "Reported issues" })).toBeNull();
+  });
+
+  it.each<[JoinState | undefined, string | null]>([
+    ["following", defaultLabels.reportsJoinFollowing],
+    ["waiting", defaultLabels.reportsJoinWaiting],
+    ["no_access", defaultLabels.reportsJoinNoAccess],
+    ["closed", null],
+    ["unknown", null],
+    [undefined, null],
+  ])("shows the reader's join line for join_state %s", async (joinState, line) => {
+    const user = userEvent.setup();
+    renderButton({ listReports: joinPage(joinState), requestJoin: vi.fn(async () => undefined) });
+
+    const dialog = await openReports(user);
+    await within(dialog).findByText("#12 Login fails");
+    expect(within(dialog).queryByRole("button", { name: defaultLabels.reportsJoin })).toBeNull();
+    for (const text of [defaultLabels.reportsJoinFollowing, defaultLabels.reportsJoinWaiting, defaultLabels.reportsJoinNoAccess]) {
+      expect(within(dialog).queryByText(text) !== null).toBe(text === line);
+    }
+  });
+
+  it("offers no join button without requestJoin", async () => {
+    const user = userEvent.setup();
+    renderButton({ listReports: joinPage("can_join") });
+
+    const dialog = await openReports(user);
+    await within(dialog).findByText("#12 Login fails");
+    expect(within(dialog).queryByRole("button", { name: defaultLabels.reportsJoin })).toBeNull();
+  });
+
+  it("sends the join request once and shows the sent line", async () => {
+    const user = userEvent.setup();
+    const pending = deferred<void>();
+    const requestJoin = vi.fn((): Promise<void> => pending.promise);
+    renderButton({ listReports: joinPage("can_join"), requestJoin });
+
+    const dialog = await openReports(user);
+    await user.click(await within(dialog).findByRole("button", { name: defaultLabels.reportsJoin }));
+    expect(requestJoin).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByRole("button", { name: defaultLabels.reportsJoin })).toBeDisabled();
+
+    await act(async () => pending.resolve());
+    expect(within(dialog).getByRole("status")).toHaveTextContent(defaultLabels.reportsJoinSent);
+    expect(within(dialog).queryByRole("button", { name: defaultLabels.reportsJoin })).toBeNull();
+  });
+
+  it("moves focus to the sent line after a press", async () => {
+    const user = userEvent.setup();
+    const pending = deferred<void>();
+    const requestJoin = vi.fn((): Promise<void> => pending.promise);
+    renderButton({ listReports: joinPage("can_join"), requestJoin });
+
+    const dialog = await openReports(user);
+    await user.click(await within(dialog).findByRole("button", { name: defaultLabels.reportsJoin }));
+    await act(async () => pending.resolve());
+    expect(within(dialog).getByRole("status")).toHaveFocus();
+  });
+
+  it("shows a join failure and lets the reader press again", async () => {
+    const user = userEvent.setup();
+    const requestJoin = vi.fn(async (): Promise<void> => {
+      throw new Error("bugkit: join answered 502");
+    });
+    renderButton({ listReports: joinPage("can_join"), requestJoin });
+
+    const dialog = await openReports(user);
+    await user.click(await within(dialog).findByRole("button", { name: defaultLabels.reportsJoin }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(defaultLabels.reportsJoinFailed);
+    expect(within(dialog).getByRole("button", { name: defaultLabels.reportsJoin })).toBeEnabled();
+
+    await user.click(within(dialog).getByRole("button", { name: defaultLabels.reportsJoin }));
+    expect(requestJoin).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the host's join labels", async () => {
+    const user = userEvent.setup();
+    renderButton({
+      listReports: joinPage("can_join"),
+      requestJoin: vi.fn(async () => undefined),
+      labels: { reportsJoin: "Join here", reportsJoinSent: "Mail sent." },
+    });
+
+    const dialog = await openReports(user);
+    await user.click(await within(dialog).findByRole("button", { name: "Join here" }));
+    expect(await within(dialog).findByRole("status")).toHaveTextContent("Mail sent.");
+  });
+
+  it("keeps the join line while a later page loads", async () => {
+    const user = userEvent.setup();
+    const pending = deferred<ReportedIssuesPage>();
+    const listReports = vi.fn((page: number): Promise<ReportedIssuesPage> =>
+      page === 1
+        ? Promise.resolve({ ...answer([three], { page: 1, per_page: 1, total: 2, total_pages: 2 }), join_state: "following" })
+        : pending.promise,
+    );
+    renderButton({ listReports });
+
+    const dialog = await openReports(user);
+    await within(dialog).findByText("#3 Three");
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Loading reports…");
+    expect(within(dialog).getByText(defaultLabels.reportsJoinFollowing)).toBeInTheDocument();
+  });
+
+  it("starts the join afresh after the panel closes mid-request", async () => {
+    const user = userEvent.setup();
+    const pending = deferred<void>();
+    const requestJoin = vi.fn((): Promise<void> => pending.promise);
+    renderButton({ listReports: joinPage("can_join"), requestJoin });
+
+    const dialog = await openReports(user);
+    await user.click(await within(dialog).findByRole("button", { name: defaultLabels.reportsJoin }));
+    await user.click(within(dialog).getByRole("button", { name: defaultLabels.close }));
+    await act(async () => pending.resolve());
+
+    const reopened = await openReports(user);
+    expect(await within(reopened).findByRole("button", { name: defaultLabels.reportsJoin })).toBeEnabled();
+    expect(within(reopened).queryByText(defaultLabels.reportsJoinSent)).toBeNull();
+    expect(requestJoin).toHaveBeenCalledTimes(1);
   });
 });

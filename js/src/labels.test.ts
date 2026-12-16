@@ -140,6 +140,12 @@ test.each<[string, string, string]>([
   ["reportsFollow", defaultLabels.reportsFollow, "Follow your report"],
   ["reportsWaiting", defaultLabels.reportsWaiting, "Waiting for approval"],
   ["reportsNoAccess", defaultLabels.reportsNoAccess, "No access"],
+  ["reportsJoin", defaultLabels.reportsJoin, "Get a link to join"],
+  ["reportsJoinSent", defaultLabels.reportsJoinSent, "Check your email for a link to join."],
+  ["reportsJoinFailed", defaultLabels.reportsJoinFailed, "The link could not be sent. Try again."],
+  ["reportsJoinFollowing", defaultLabels.reportsJoinFollowing, "You already follow these reports."],
+  ["reportsJoinWaiting", defaultLabels.reportsJoinWaiting, "Your request to join is waiting for approval."],
+  ["reportsJoinNoAccess", defaultLabels.reportsJoinNoAccess, "Your email address can't join from here."],
 ])("the default %s reads plainly", (_key, actual, expected) => {
   expect(actual).toBe(expected);
 });

@@ -132,6 +132,13 @@ export type BugReportLabels = {
   reportsFollow?: string;
   reportsWaiting?: string;
   reportsNoAccess?: string;
+  // WHY: optional so a v0.15.0 label literal still compiles; mergeLabels fills them from defaultLabels.
+  reportsJoin?: string;
+  reportsJoinSent?: string;
+  reportsJoinFailed?: string;
+  reportsJoinFollowing?: string;
+  reportsJoinWaiting?: string;
+  reportsJoinNoAccess?: string;
 };
 
 /** `BugReportLabels` with every key present, as the components read them. */
@@ -276,6 +283,12 @@ export const defaultLabels: ResolvedBugReportLabels = {
   reportsFollow: "Follow your report",
   reportsWaiting: "Waiting for approval",
   reportsNoAccess: "No access",
+  reportsJoin: "Get a link to join",
+  reportsJoinSent: "Check your email for a link to join.",
+  reportsJoinFailed: "The link could not be sent. Try again.",
+  reportsJoinFollowing: "You already follow these reports.",
+  reportsJoinWaiting: "Your request to join is waiting for approval.",
+  reportsJoinNoAccess: "Your email address can't join from here.",
 };
 
 /** The app's strings over the English defaults. An explicit `undefined` keeps the default. */

@@ -43,12 +43,17 @@ export type ReportedIssue = {
   reader_state?: "following" | "can_join" | "waiting" | "no_access";
 };
 
+export type JoinState = "following" | "can_join" | "waiting" | "no_access" | "closed" | "unknown";
+
 export type ReportedIssuesPage = {
   data: ReportedIssue[];
   meta: { page: number; per_page: number; total: number; total_pages: number };
+  join_state?: JoinState;
 };
 
 export type ReportedIssuesList = (page: number) => Promise<ReportedIssuesPage>;
+
+export type ReportedIssuesJoin = () => Promise<void>;
 
 /** What the browser knows, read here so the caller never has to. */
 export type BugReportEnvironment = {

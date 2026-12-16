@@ -104,8 +104,9 @@ type PageMeta struct {
 
 // ReportPage is one page of the intake's list.
 type ReportPage struct {
-	Data []ReportSummary `json:"data"`
-	Meta PageMeta        `json:"meta"`
+	Data      []ReportSummary `json:"data"`
+	Meta      PageMeta        `json:"meta"`
+	JoinState string          `json:"join_state,omitempty"`
 }
 
 // Lister lists the reports filed through the intake, one page at a time.
@@ -124,6 +125,20 @@ type ReaderLister interface {
 // A Lister that is also a ReaderLister is asked for the signed-in reader.
 type ListConfig struct {
 	Lister Lister
+	Who    func(*http.Request) (Reporter, bool)
+	Logger *slog.Logger
+}
+
+// Joiner asks the intake to mail the reader a link to join. A nil error means
+// the intake took the request.
+type Joiner interface {
+	Join(ctx context.Context, reader Reporter) error
+}
+
+// JoinConfig configures JoinHandler. A nil Who answers 401 to every request,
+// and a nil Joiner answers 503. Logger defaults to slog.Default().
+type JoinConfig struct {
+	Joiner Joiner
 	Who    func(*http.Request) (Reporter, bool)
 	Logger *slog.Logger
 }

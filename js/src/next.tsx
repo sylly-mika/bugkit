@@ -5,6 +5,7 @@ import { BugReportButton, type BugReportButtonProps } from "./BugReportButton.js
 import type {
   BugReportContext,
   BugReportResult,
+  ReportedIssuesJoin,
   ReportedIssuesList,
   ReportedIssuesPage,
 } from "./payload.js";
@@ -20,6 +21,7 @@ export type BugReportProps = Omit<BugReportButtonProps, "submit" | "getContext">
   version?: string;
   getContext?: () => BugReportContext;
   reportsEndpoint?: string;
+  joinEndpoint?: string;
 };
 
 /**
@@ -34,6 +36,7 @@ export function BugReport({
   version,
   getContext,
   reportsEndpoint,
+  joinEndpoint,
   ...rest
 }: BugReportProps): ReactElement {
   const submit = async (form: FormData): Promise<BugReportResult> => {
@@ -53,7 +56,11 @@ export function BugReport({
     throw new Error(typeof detail === "string" && detail !== "" ? detail : FILING_FAILED);
   };
 
-  const listReports: ReportedIssuesList = async (page) => {
+  const timedFetch = async <T,>(
+    url: string,
+    method: "GET" | "POST",
+    read: (response: Response) => Promise<T>,
+  ): Promise<T> => {
     const resolvedInit = typeof init === "function" ? await init() : (init ?? {});
     const hostSignal = resolvedInit.signal ?? undefined;
     const controller = new AbortController();
@@ -70,18 +77,23 @@ export function BugReport({
       detach = () => hostSignal.removeEventListener("abort", onHostAbort);
     }
     try {
-      const response = await fetch(`${reportsEndpoint}?page=${page}`, {
-        ...resolvedInit,
-        method: "GET",
-        signal,
-      });
-      if (!response.ok) throw new Error(`bugkit: reports answered ${response.status}`);
-      return (await response.json()) as ReportedIssuesPage;
+      return await read(await fetch(url, { ...resolvedInit, method, signal }));
     } finally {
       clearTimeout(timer);
       detach();
     }
   };
+
+  const listReports: ReportedIssuesList = async (page) =>
+    timedFetch(`${reportsEndpoint}?page=${page}`, "GET", async (response) => {
+      if (!response.ok) throw new Error(`bugkit: reports answered ${response.status}`);
+      return (await response.json()) as ReportedIssuesPage;
+    });
+
+  const requestJoin: ReportedIssuesJoin = async () =>
+    timedFetch(`${joinEndpoint}`, "POST", async (response) => {
+      if (!response.ok) throw new Error(`bugkit: join answered ${response.status}`);
+    });
 
   return (
     <BugReportButton
@@ -89,6 +101,7 @@ export function BugReport({
       submit={submit}
       getContext={getContext ?? (() => ({ area: window.location.pathname, version: version ?? "" }))}
       {...(reportsEndpoint !== undefined ? { listReports } : {})}
+      {...(joinEndpoint !== undefined ? { requestJoin } : {})}
     />
   );
 }

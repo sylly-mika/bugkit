@@ -130,6 +130,20 @@ func (s *readerState) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+type joinState string
+
+// WHY: only the six states the intake documents are kept; any other value, or one that is not a string, becomes "", so the page still arrives.
+func (s *joinState) UnmarshalJSON(b []byte) error {
+	var v string
+	if json.Unmarshal(b, &v) == nil {
+		switch v {
+		case "following", "can_join", "waiting", "no_access", "closed", "unknown":
+			*s = joinState(v)
+		}
+	}
+	return nil
+}
+
 // WHY: a *url.Error prints the request URL, which holds the reader's address.
 func withoutURL(err error) error {
 	var ue *url.Error
@@ -201,7 +215,44 @@ func retryAfter(h string) time.Duration {
 var (
 	_ bugkit.Lister       = (*Client)(nil)
 	_ bugkit.ReaderLister = (*Client)(nil)
+	_ bugkit.Joiner       = (*Client)(nil)
 )
+
+type joinBody struct {
+	ReporterEmail string `json:"reporter_email"`
+}
+
+// Join asks the intake to mail reader a link to join. A 202 is nil. Every other
+// answer is a *bugkit.SinkError; the address is sent only in the request body.
+func (c *Client) Join(ctx context.Context, reader bugkit.Reporter) error {
+	body, err := json.Marshal(joinBody{ReporterEmail: reader.Email})
+	if err != nil {
+		return fmt.Errorf("bugkit: intake request failed: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(c.URL, "/")+"/joins", bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("bugkit: intake request failed: %w", withoutURL(err))
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Key)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+
+	client := c.HTTP
+	if client == nil {
+		client = newHTTPClient()
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("bugkit: intake request failed: %w", withoutURL(err))
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusAccepted {
+		return nil
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	return &bugkit.SinkError{Status: resp.StatusCode, RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
+}
 
 // List answers one page of the intake's reports. A 200 is the page. Every other
 // answer is a *bugkit.SinkError; the key is sent only in the Authorization header.
@@ -244,7 +295,8 @@ func (c *Client) list(ctx context.Context, page int, email string) (bugkit.Repor
 	}
 	var wire struct {
 		bugkit.ReportPage
-		Data []struct {
+		JoinState joinState `json:"join_state"`
+		Data      []struct {
 			bugkit.ReportSummary
 			FollowURL   followURL   `json:"follow_url"`
 			ReaderState readerState `json:"reader_state"`
@@ -254,6 +306,7 @@ func (c *Client) list(ctx context.Context, page int, email string) (bugkit.Repor
 		return bugkit.ReportPage{}, errors.New("bugkit: intake answered 200 with an unreadable body")
 	}
 	out := wire.ReportPage
+	out.JoinState = string(wire.JoinState)
 	if wire.Data != nil {
 		out.Data = make([]bugkit.ReportSummary, len(wire.Data))
 	}
