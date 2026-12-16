@@ -547,7 +547,7 @@ for the rows as that reader sees them, and the intake answers each row with a
 | `reader_state` | The row shows |
 |---|---|
 | `following` | "Open report" (`reportsOpen`), a link to the report's page |
-| `can_join` | "Follow your report" (`reportsFollow`), a link to the Ino Tasks page that emails the reader a link to follow the report |
+| `can_join` | "Follow your report" (`reportsFollow`) when an older intake sends a link; a newer intake sends none and the Join button replaces it |
 | `waiting` | "Waiting for approval" (`reportsWaiting`), no link |
 | `no_access` | "No access" (`reportsNoAccess`), no link |
 
@@ -568,12 +568,55 @@ to it. `bugkit.ReportSummary` carries the state in `ReaderState`
 `following`, `can_join`, `waiting` and `no_access`, and any other value
 becomes empty.
 
-The panel's text comes from 19 optional labels in `labels`: `reportedIssues`,
+The list can carry a Join button. The intake's list page says in `join_state`
+what the signed-in reader may do: `can_join`, `following`, `waiting`,
+`no_access`, `closed` or `unknown`. `intake.Client` keeps those six and turns
+any other value into an empty state, and `ListHandler` passes `join_state` on,
+left out when empty. With `can_join` and a `joinEndpoint`, the panel shows a
+"Get a link to join" button (`reportsJoin`) above the list. Pressing it posts
+to `joinEndpoint`; the button is disabled while the request runs, then the
+panel shows "Check your email for a link to join." (`reportsJoinSent`), or,
+when the request fails, "The link could not be sent. Try again."
+(`reportsJoinFailed`) and the button is enabled again. With `following`,
+`waiting` or `no_access` the panel shows one plain line instead
+(`reportsJoinFollowing`, `reportsJoinWaiting`, `reportsJoinNoAccess`). A
+`can_join` list without `joinEndpoint`, and `closed`, `unknown` or no value,
+show nothing. The signed-in reader asks; the intake key's join setting decides
+whether they may join, and nobody needs to have sent a report. The address goes
+from your server to the intake only: the browser never sees it.
+
+```tsx
+<BugReport reportsEndpoint="/api/v1/bug-reports" joinEndpoint="/api/v1/bug-reports/join" init={{ credentials: "include" }} />
+```
+
+Go: `intake.Client.Join(ctx, reader)` asks the intake to mail the reader a link
+to join. `bugkit.JoinHandler(bugkit.JoinConfig{Who, Joiner, Logger})` serves
+it as `POST /api/v1/bug-reports/join`; the host mounts it, with `Who` the
+callback from `bugkit.Config` and `Joiner` your `intake.Client`:
+
+```go
+mux.Handle("POST /api/v1/bug-reports/join", bugkit.JoinHandler(bugkit.JoinConfig{Who: who, Joiner: client}))
+```
+
+`JoinHandler` reads no body and checks no method, like `ListHandler`. It
+answers 202 with no body when the intake takes the request; 401
+`You are signed out. Sign in, then send the report again.` for no signed-in
+reporter; 503
+`Reports can't be sent from here at the moment. Copy the report and try again later.`
+when `Joiner` is nil, the reader has no `Email`, or the intake refuses the key;
+429 `Too many join requests. Try again in <n> seconds.` with `Retry-After` in
+whole seconds when the intake is busy; and 502 `The link could not be sent.`
+for any other failure, including an intake too old to have the join route.
+The address is never logged or sent back.
+
+The panel's text comes from 25 optional labels in `labels`: `reportedIssues`,
 `reportsColumnTitle`, `reportsColumnStatus`, `reportsColumnReporter`,
 `reportsColumnReported`, `reportsColumnChanged`, `reportsLoading`,
 `reportsFailed`, `reportsRetry`, `reportsEmpty`, `reportsUnknownReporter`,
 `reportsPrevious`, `reportsNext`, `reportsOpen`, `reportsFollow`,
-`reportsWaiting`, `reportsNoAccess`, `followReportNote` (the screen-reader
+`reportsWaiting`, `reportsNoAccess`, `reportsJoin`, `reportsJoinSent`,
+`reportsJoinFailed`, `reportsJoinFollowing`, `reportsJoinWaiting`,
+`reportsJoinNoAccess`, `followReportNote` (the screen-reader
 note of a row's report link, whichever label it carries: "Open report" or
 "Follow your report"), and `reportsPage`, where `{page}` and
 `{pages}` are replaced. Its Close button reads the dialog's `close` label.
@@ -592,6 +635,8 @@ The state labels default to English. A host page in Latvian can pass its own:
     reportsFollow: "Sekot ziņojumam",
     reportsWaiting: "Gaida apstiprinājumu",
     reportsNoAccess: "Nav piekļuves",
+    reportsJoin: "Saņemt saiti pievienošanai",
+    reportsJoinSent: "Pārbaudiet e-pastu: tur ir saite pievienošanai.",
   }}
 />
 ```

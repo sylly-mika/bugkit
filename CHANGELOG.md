@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- go: `ReportPage` gains `JoinState`, sent as the optional `join_state` and
+  left out when empty. `ListHandler` passes it on. `intake.Client` keeps only
+  `following`, `can_join`, `waiting`, `no_access`, `closed` and `unknown`; any
+  other value, or none, becomes empty.
+- go: a new interface, `Joiner`, with `Join(ctx, reader)`; `intake.Client`
+  implements it and sends the reader's address to the intake's join route.
+  `JoinHandler(JoinConfig{Who, Joiner, Logger})` serves the host's
+  `POST` route that asks the intake to mail the signed-in reader a link to
+  join; `JoinConfig` is new.
+- npm: the reported issues list shows a "Get a link to join" button above the
+  list when `join_state` is `can_join` and `BugReportButton` gets `requestJoin`
+  (`BugReport` gets `joinEndpoint`). `following`, `waiting` and `no_access`
+  show one plain line. Six optional labels are new: `reportsJoin`,
+  `reportsJoinSent`, `reportsJoinFailed`, `reportsJoinFollowing`,
+  `reportsJoinWaiting` and `reportsJoinNoAccess`. The types `JoinState` and
+  `ReportedIssuesJoin` are exported.
+- Against an older intake the list sends no `join_state`, so no button shows;
+  a `can_join` row keeps its "Follow your report" link as before. An old
+  widget ignores `join_state`, and its `can_join` rows show no link.
+- Nothing is removed.
+
 ## v0.15.0
 
 - go: `ReportSummary` gains `ReaderState`, sent as `reader_state` and left
