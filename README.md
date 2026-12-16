@@ -52,7 +52,7 @@ GitHub release, and that is the install source. The package is ESM, with
 types in `dist/`.
 
 ```sh
-npm install https://github.com/sylly-mika/bugkit/releases/download/v0.16.0/sylly-mika-bugkit-0.15.0.tgz html-to-image@^1.11.13
+npm install https://github.com/sylly-mika/bugkit/releases/download/v0.16.0/sylly-mika-bugkit-0.16.0.tgz html-to-image@^1.11.13
 ```
 
 Tags up to v0.4.0 install from git instead: `github:sylly-mika/bugkit#v0.4.0`.
@@ -825,6 +825,18 @@ error text and the reporter's `ID`.
 ## Upgrading
 
 See `CHANGELOG.md` for every change.
+
+- **To v0.16.0:** no code change needed to keep your setup. The reported
+  issues list can show a "Get a link to join" button: pass `joinEndpoint` to
+  `BugReport`, or `requestJoin` to `BugReportButton`, both optional; the
+  button shows when the list's `join_state` is `can_join`. In Go, mount
+  `bugkit.JoinHandler(bugkit.JoinConfig{Who, Joiner, Logger})` on a `POST`
+  route behind your session middleware (and your CSRF check, if you have
+  one), for example `POST /api/v1/bug-reports/join`, with `Who` the callback
+  from `bugkit.Config` and `Joiner` your `intake.Client`; `JoinHandler` checks
+  no method itself. An older intake sends no `join_state`, so its list shows
+  no button, and `JoinHandler` answers 502 against an intake too old to have
+  the join route. Change your install URL as in [Install](#install).
 
 - **To v0.15.0:** no code change needed. A reported issues row gains an
   optional `reader_state` (Go: `ReaderState`), and three labels are new and
