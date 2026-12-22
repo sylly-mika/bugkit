@@ -44,7 +44,7 @@ Status: pre-1.0. The API may change between minor versions.
 Go 1.26 or later. The module uses the standard library only.
 
 ```sh
-go get github.com/sylly-mika/bugkit@v0.16.0
+go get github.com/sylly-mika/bugkit@v0.16.1
 ```
 
 npm: from v0.5.0 on, the release workflow attaches the packed `.tgz` to each
@@ -52,7 +52,7 @@ GitHub release, and that is the install source. The package is ESM, with
 types in `dist/`.
 
 ```sh
-npm install https://github.com/sylly-mika/bugkit/releases/download/v0.16.0/sylly-mika-bugkit-0.16.0.tgz html-to-image@^1.11.13
+npm install https://github.com/sylly-mika/bugkit/releases/download/v0.16.1/sylly-mika-bugkit-0.16.1.tgz html-to-image@^1.11.13
 ```
 
 Tags up to v0.4.0 install from git instead: `github:sylly-mika/bugkit#v0.4.0`.
@@ -826,6 +826,10 @@ error text and the reporter's `ID`.
 
 See `CHANGELOG.md` for every change.
 
+- **To v0.16.1:** no code change needed to keep your setup. The join call
+  sends the reader's name as `reporter_name` when your `Who` callback returns
+  a `Reporter` with a `Name`, so a join page can fill it in; let `Who` return
+  the name. Change your install URL as in [Install](#install).
 - **To v0.16.0:** no code change needed to keep your setup. The reported
   issues list can show a "Get a link to join" button: pass `joinEndpoint` to
   `BugReport`, or `requestJoin` to `BugReportButton`, both optional; the

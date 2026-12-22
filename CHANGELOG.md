@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.16.1 - 2026-12-17
+
+- go: `intake.Client.Join` sends the reader's name as the optional
+  `reporter_name` next to `reporter_email`, and leaves it out when the name is
+  empty, so a join page can fill it in. `JoinHandler` passes the whole
+  `Reporter` from `Who` to the `Joiner`; the name is never logged and never
+  sent back. The `Joiner` interface is unchanged.
+- Nothing to change in a host, except that `Who` should return the reader's
+  `Name`.
+- Nothing is removed.
+
 ## v0.16.0 - 2026-12-16
 
 - go: `ReportPage` gains `JoinState`, sent as the optional `join_state` and

@@ -98,6 +98,9 @@ func TestJoinHandlerRefuses(t *testing.T) {
 			if strings.Contains(rec.Body.String()+buf.String(), "ann@example.com") {
 				t.Errorf("the address reached the answer or the log:\n%s\n%s", rec.Body.String(), buf.String())
 			}
+			if strings.Contains(rec.Body.String()+buf.String(), "Ann Lee") {
+				t.Errorf("the name reached the answer or the log:\n%s\n%s", rec.Body.String(), buf.String())
+			}
 		})
 	}
 }

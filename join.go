@@ -11,8 +11,9 @@ import (
 
 // JoinHandler serves the signed-in reader's request for a link to join: POST
 // answers 202 when the intake took it. The checks run in this order: identity,
-// the Joiner and the reader's address, then the intake. The address is never
-// logged and never sent back.
+// the Joiner and the reader's address, then the intake. The Joiner gets the
+// whole Reporter, name included. The address and the name are never logged and
+// never sent back.
 func JoinHandler(cfg JoinConfig) http.Handler {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
